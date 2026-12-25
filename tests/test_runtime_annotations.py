@@ -94,10 +94,14 @@ def test_local_deferred_dataclass_and_default_factory() -> None:
 
     @dataclass
     class Child:
+        """Configuration fixture for Child."""
+
         value: int = 5
 
     @dataclass
     class Config:
+        """Configuration fixture for Config."""
+
         child: Child = field(default_factory=Child)
         items: list[int] = field(default_factory=list)
 
@@ -160,8 +164,9 @@ def test_generic_collections_and_invalid_input() -> None:
 def test_union_representations_are_unified() -> None:
     """Both existing union spellings have one runtime representation in 3.14."""
     assert Union is UnionType
-    assert get_origin(Union[int, None]) is UnionType
-    assert is_optional_type(Union[int, None])
+    legacy_optional = Union.__class_getitem__((int, None))
+    assert get_origin(legacy_optional) is UnionType
+    assert is_optional_type(legacy_optional)
     assert is_optional_type(int | None)
     assert not is_optional_type(int | str)
 

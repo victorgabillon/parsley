@@ -1,3 +1,5 @@
+"""Int dataclass regression contracts."""
+
 from dataclasses import dataclass
 from typing import Literal
 
@@ -48,7 +50,7 @@ class TestDataClass3:
     first_attribute: int | str | TestDataClass
 
 
-def test_creation():
+def test_creation() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(args_dataclass_name=TestDataClass2)
     args = parsley.parse_arguments(
@@ -58,7 +60,7 @@ def test_creation():
     assert args == TestDataClass2(first_attribute=2)
 
 
-def test_creation2():
+def test_creation2() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(args_dataclass_name=TestDataClass2)
     args = parsley.parse_arguments(
@@ -68,7 +70,7 @@ def test_creation2():
     assert args == TestDataClass2(first_attribute=TestDataClass(first_attribute=4))
 
 
-def test_creation3():
+def test_creation3() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(args_dataclass_name=TestDataClass3)
     args = parsley.parse_arguments(
@@ -78,7 +80,7 @@ def test_creation3():
     assert args == TestDataClass3(first_attribute=TestDataClass(first_attribute=4))
 
 
-def test_creation4():
+def test_creation4() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(args_dataclass_name=TestDataClass4)
     args = parsley.parse_arguments(

@@ -1,6 +1,9 @@
+"""All features regression contracts."""
+
 import os
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 from typing import Literal
 
 import yaml
@@ -14,15 +17,20 @@ from parsley.alternative_dataclasses import (
 
 
 class Preset(Enum):
+    """Configuration fixture for Preset."""
+
     small = "small"
     large = "large"
 
     def get_yaml_file_path(self) -> str:
+        """Return the YAML path supplied by this fixture."""
         return f"{self.value}_preset.yaml"
 
 
 @dataclass
 class SubConfigA:
+    """Configuration fixture for SubConfigA."""
+
     discriminator: Literal["A"]
     value: int
     flag: bool = False
@@ -30,6 +38,8 @@ class SubConfigA:
 
 @dataclass
 class SubConfigB:
+    """Configuration fixture for SubConfigB."""
+
     discriminator: Literal["B"]
     name: str
     extra: str | None = None
@@ -37,6 +47,8 @@ class SubConfigB:
 
 @dataclass
 class DeepConfig:
+    """Configuration fixture for DeepConfig."""
+
     preset: Preset | SubConfigA | SubConfigB
     sub: SubConfigA | SubConfigB = field(
         default_factory=lambda: SubConfigA(discriminator="A", value=78945)
@@ -46,6 +58,8 @@ class DeepConfig:
 
 @dataclass
 class RootConfig:
+    """Configuration fixture for RootConfig."""
+
     deep: DeepConfig
     count: int = 1
     tag: str | None = None
@@ -54,8 +68,9 @@ class RootConfig:
 # --- Test function ---
 
 
-def test_all_features(tmp_path):
+def test_all_features(tmp_path: Path) -> None:
     # --- Create YAML files for enum presets ---
+    """Verify all features."""
     small_preset = {"discriminator": "A", "value": 42}
     large_preset = {"discriminator": "B", "name": "biggy", "extra": "yes"}
 
@@ -83,19 +98,23 @@ def test_all_features(tmp_path):
     # --- extra_args to overwrite nested fields ---
     @dataclass
     class ExtraDeep:
+        """Configuration fixture for ExtraDeep."""
+
         preset: Preset = Preset.small  # Will trigger loading small_preset.yaml
         threshold: float = 0.2
 
     @dataclass
     class ExtraArgs:
+        """Configuration fixture for ExtraArgs."""
+
         deep: ExtraDeep = field(default_factory=ExtraDeep)
         count: int = 99
 
-    PartialOpTestRootConfig = make_partial_dataclass_with_optional_paths(cls=RootConfig)
-    PartialOpTestDeepConfig = make_partial_dataclass_with_optional_paths(cls=DeepConfig)
+    partial_root_config = make_partial_dataclass_with_optional_paths(cls=RootConfig)
+    partial_deep_config = make_partial_dataclass_with_optional_paths(cls=DeepConfig)
 
-    extra_args: PartialOpTestRootConfig = PartialOpTestRootConfig(
-        deep=PartialOpTestDeepConfig(preset=Preset.small, threshold=0.2), count=99
+    extra_args: partial_root_config = partial_root_config(
+        deep=partial_deep_config(preset=Preset.small, threshold=0.2), count=99
     )
 
     # --- Command-line arguments to override YAML but not extra_args ---

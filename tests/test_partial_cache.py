@@ -16,14 +16,20 @@ from parsley.utils import extract_dataclass_types
 
 
 @pytest.mark.parametrize("none_first", [True, False])
-def test_partial_cache_modes_are_independent(none_first: bool):
+def test_partial_cache_modes_are_independent(none_first: bool) -> None:
+    """Verify partial cache modes are independent."""
+
     @dataclass
     class Child:
+        """Configuration fixture for Child."""
+
         value: int = 7
         label: str | None = "original"
 
     @dataclass
     class Parent:
+        """Configuration fixture for Parent."""
+
         child: Child = field(default_factory=Child)
         optional_child: Child | None = None
         enabled: bool = True
@@ -75,9 +81,15 @@ def test_partial_cache_modes_are_independent(none_first: bool):
 
 
 @pytest.mark.parametrize("none_first", [True, False])
-def test_warmed_partial_caches_preserve_parser_omission_and_null(none_first: bool):
+def test_warmed_partial_caches_preserve_parser_omission_and_null(
+    none_first: bool,
+) -> None:
+    """Verify warmed partial caches preserve parser omission and null."""
+
     @dataclass
     class Config:
+        """Configuration fixture for Config."""
+
         value: int = 7
         label: str | None = "original"
 

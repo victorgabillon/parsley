@@ -1,3 +1,5 @@
+"""Configfile regression contracts."""
+
 from dataclasses import dataclass
 
 from parsley import create_parsley
@@ -18,7 +20,7 @@ class TestDataClass2:
     second_attribute: int = 2
 
 
-def test_conffile():
+def test_conffile() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass
@@ -28,7 +30,7 @@ def test_conffile():
     assert args == TestDataClass(first_attribute=3)
 
 
-def test_conffile_2():
+def test_conffile_2() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass
@@ -41,7 +43,7 @@ def test_conffile_2():
     assert args == TestDataClass(first_attribute=5)
 
 
-def test_conffile_3():
+def test_conffile_3() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass2

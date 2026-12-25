@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Literal
 
 from parsley import Parsley, create_parsley
@@ -19,16 +19,16 @@ class Config:
     y: str = "default"
 
 
-def test_base():
+def test_base() -> None:
     """Test the base configuration parsing."""
     parser = create_parsley(Config)
 
-    ExtendedConfig = make_partial_dataclass_with_optional_paths(Config)
+    extended_config = make_partial_dataclass_with_optional_paths(Config)
 
     # Parse arguments
     config = parser.parse_arguments_with_command_line_args(
         config_file_path="tests/yaml_files/config.yaml",
-        extra_args=ExtendedConfig(y="from_extra"),
+        extra_args=extended_config(y="from_extra"),
         args_command_line={"x": 42},
     )
 
@@ -52,13 +52,14 @@ class Config2:
 
 
 def test_extra_args() -> None:
-    PartialConfig = make_partial_dataclass_with_optional_paths(Config2)
+    """Verify extra args."""
+    partial_config = make_partial_dataclass_with_optional_paths(Config2)
 
     # Create the parser
     parser: Parsley[Config2] = create_parsley(Config2)
 
     # Define extra arguments using the extended dataclass
-    extra_args = PartialConfig(
+    extra_args = partial_config(
         x=20,  # Override the value of x
         nested_config_overwrite=NestedConfig(
             z=100
@@ -76,19 +77,22 @@ def test_extra_args() -> None:
 
 @dataclass
 class Config3:
+    """Configuration fixture for Config3."""
+
     x: int = 0
     y: str = "default"
 
 
 def test_precedence() -> None:
     # creating an extented config dataclass that allows more flexibility (more later in the readme)
-    ExtendedConfig = make_partial_dataclass_with_optional_paths(Config3)
+    """Verify precedence."""
+    extended_config = make_partial_dataclass_with_optional_paths(Config3)
 
     # Create the parser
     parser: Parsley[Config3] = create_parsley(Config3)
 
     # Define extra arguments using the extended dataclass
-    extra_args = ExtendedConfig(
+    extra_args = extended_config(
         y="from_extra",  # Override the value of y
     )
 
@@ -104,23 +108,30 @@ def test_precedence() -> None:
 
 @dataclass
 class OptionA:
+    """Configuration fixture for OptionA."""
+
     discriminator: Literal["A"]
     value: int
 
 
 @dataclass
 class OptionB:
+    """Configuration fixture for OptionB."""
+
     discriminator: Literal["B"]
     name: str
 
 
 @dataclass
 class Config4:
+    """Configuration fixture for Config4."""
+
     option: OptionA | OptionB | int = 0
 
 
 def test_discriminator() -> None:
     # Create the parser
+    """Verify discriminator."""
     parser: Parsley[Config4] = create_parsley(Config4)
 
     # Parse arguments with extra_args
@@ -133,6 +144,7 @@ def test_discriminator() -> None:
 
 def test_discriminator2() -> None:
     # Create the parser
+    """Verify discriminator2."""
     parser: Parsley[Config4] = create_parsley(Config4)
 
     # Parse arguments with extra_args
@@ -145,11 +157,15 @@ def test_discriminator2() -> None:
 
 @dataclass
 class NestedConfig2:
+    """Configuration fixture for NestedConfig2."""
+
     z: int
 
 
 @dataclass
 class Config6:
+    """Configuration fixture for Config6."""
+
     x: int
     y: str
     nested_config: NestedConfig2
@@ -157,6 +173,7 @@ class Config6:
 
 def test_recursive_yaml() -> None:
     # Create the parser
+    """Verify recursive yaml."""
     parser: Parsley[Config6] = create_parsley(Config6)
 
     # Parse arguments with extra_args
@@ -165,27 +182,38 @@ def test_recursive_yaml() -> None:
     assert config == Config6(x=10, y="hello", nested_config=NestedConfig2(z=42))
 
 
-class ModelPreset(str, Enum):
+class ModelPreset(StrEnum):
+    """Configuration fixture for ModelPreset."""
+
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
+
     small = "small"
     large = "large"
 
     def get_yaml_file_path(self) -> str:
+        """Return the YAML path supplied by this fixture."""
         return f"tests/yaml_files/preset_{self.value}.yaml"
 
 
 @dataclass
 class PresetDataConfig:
+    """Configuration fixture for PresetDataConfig."""
+
     layers: int
     hidden_size: int
 
 
 @dataclass
 class AppConfig:
+    """Configuration fixture for AppConfig."""
+
     model: ModelPreset | PresetDataConfig
 
 
 def test_yaml_path_method() -> None:
     # Create the parser
+    """Verify yaml path method."""
     logger = logging.getLogger("my_logger")
     logger.setLevel(logging.INFO)
     parser: Parsley[AppConfig] = create_parsley(AppConfig, logger=logger)

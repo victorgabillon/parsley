@@ -46,7 +46,7 @@ class A2:
     bim: BIM = field(default_factory=BIM)
 
 
-def test_parse_arguments():
+def test_parse_arguments() -> None:
     """Test the parsing of command line arguments and config file arguments."""
     pars: Parsley[A2] = create_parsley(
         args_dataclass_name=A2, should_parse_command_line_arguments=False

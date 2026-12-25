@@ -1,3 +1,5 @@
+"""Overwrite regression contracts."""
+
 from dataclasses import dataclass
 
 from parsley import create_parsley
@@ -32,7 +34,7 @@ class TestDataClass3:
     first_attribute_o: TestDataClass4
 
 
-def test_overwrite_2():
+def test_overwrite_2() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass2
@@ -42,7 +44,7 @@ def test_overwrite_2():
     assert args == TestDataClass2(first_attribute_o=TestDataClass(first_attribute=9))
 
 
-def test_overwrite_3():
+def test_overwrite_3() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass3
@@ -57,5 +59,4 @@ def test_overwrite_3():
 
 
 if __name__ == "__main__":
-    # test_overwrite_2()
     test_overwrite_3()

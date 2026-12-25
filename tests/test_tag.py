@@ -1,12 +1,17 @@
+"""Tag regression contracts."""
+
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Literal
 
 from parsley import create_parsley
 
 
-class Tags(str, Enum):
+class Tags(StrEnum):
     """Enum for tags."""
+
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
 
     tag1 = "tag1"
     tag2 = "tag2"
@@ -16,8 +21,11 @@ class Tags(str, Enum):
         return f"tests/yaml_files/{self.value}.yaml"
 
 
-class TagsYwo(str, Enum):
+class TagsYwo(StrEnum):
     """Enum for tags."""
+
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
 
     tag1_ywo = "tag1_ywo"
     tag2_ywo = "tag2_ywo"
@@ -27,8 +35,11 @@ class TagsYwo(str, Enum):
         return f"tests/yaml_files/{self.value}.yaml"
 
 
-class TagsYwo2(str, Enum):
+class TagsYwo2(StrEnum):
     """Enum for tags."""
+
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
 
     tag1_ywo2 = "tag1_ywo2"
     tag2_ywo2 = "tag2_ywo2"
@@ -72,7 +83,7 @@ class TestDataClass2:
 
 
 @dataclass
-class TestDataClass2_extra:
+class TestDataClass2Extra:
     """Test dataclass for parsing."""
 
     first_attribute: Tags | TestDataClass = field(
@@ -96,7 +107,7 @@ class TestDataClass4:
     first_attribute: Tags | TestDataClass = Tags.tag1
 
 
-def test_creation():
+def test_creation() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass2
@@ -110,34 +121,34 @@ def test_creation():
     )
 
 
-def test_creation_extra():
+def test_creation_extra() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False,
-        args_dataclass_name=TestDataClass2_extra,
+        args_dataclass_name=TestDataClass2Extra,
     )
     args = parsley.parse_arguments(
-        extra_args=TestDataClass2_extra(
+        extra_args=TestDataClass2Extra(
             first_attribute=TestDataClass(
                 first_attribute=3, second_attribute="defaultxx"
             )
         )
     )
 
-    assert args == TestDataClass2_extra(
+    assert args == TestDataClass2Extra(
         first_attribute=TestDataClass(first_attribute=3, second_attribute="defaultxx")
     )
 
     args_2 = parsley.parse_arguments(
-        extra_args=TestDataClass2_extra(first_attribute=Tags.tag1)
+        extra_args=TestDataClass2Extra(first_attribute=Tags.tag1)
     )
 
-    assert args_2 == TestDataClass2_extra(
+    assert args_2 == TestDataClass2Extra(
         first_attribute=TestDataClass(first_attribute=3, second_attribute="defaultxx")
     )
 
 
-def test_creation_2():
+def test_creation_2() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass3
@@ -155,7 +166,7 @@ def test_creation_2():
     )
 
 
-def test_creation_3():
+def test_creation_3() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass4

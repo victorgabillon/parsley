@@ -49,7 +49,7 @@ class A2:
     bim: BIM = field(default_factory=BIM)
 
 
-def test_cli_nested_dict_output():
+def test_cli_nested_dict_output() -> None:
     """Test dataclass for parsing."""
     parsley = create_parsley(
         should_parse_command_line_arguments=True, args_dataclass_name=A
@@ -67,7 +67,7 @@ def test_cli_nested_dict_output():
     assert args == {"config_file_name": "tests/yaml_files/test_conf_2.yaml"}
 
 
-def test_cli_nested_dict_output_2():
+def test_cli_nested_dict_output_2() -> None:
     """Test dataclass for parsing."""
     parsley = create_parsley(
         should_parse_command_line_arguments=True, args_dataclass_name=A
@@ -88,7 +88,8 @@ def test_cli_nested_dict_output_2():
     }
 
 
-def test_cli_nested_dict_output_3():
+def test_cli_nested_dict_output_3() -> None:
+    """Verify cli nested dict output 3."""
     parsley = create_parsley(
         should_parse_command_line_arguments=True, args_dataclass_name=A
     )
@@ -111,7 +112,7 @@ def test_cli_nested_dict_output_3():
     }
 
 
-def test_cli_nested_dict_output_4():
+def test_cli_nested_dict_output_4() -> None:
     """Test dataclass for parsing."""
     parsley = create_parsley(
         should_parse_command_line_arguments=True, args_dataclass_name=A
@@ -135,7 +136,7 @@ def test_cli_nested_dict_output_4():
     }
 
 
-def test_cli_nested_dict_output_5():
+def test_cli_nested_dict_output_5() -> None:
     """Test dataclass for parsing."""
     parsley = create_parsley(
         should_parse_command_line_arguments=True, args_dataclass_name=A
@@ -169,7 +170,7 @@ class Config:
     y: str = "default"
 
 
-def test_empty_command_line():
+def test_empty_command_line() -> None:
     """Test empty command line arguments."""
     parsley = create_parsley(
         should_parse_command_line_arguments=True, args_dataclass_name=Config

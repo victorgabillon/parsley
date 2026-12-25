@@ -6,6 +6,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from importlib.resources import files
+from pathlib import Path
 from typing import get_type_hints
 from unittest.mock import patch
 
@@ -18,6 +19,8 @@ from parsley.parser import ConfigFileProcessingError
 
 @dataclass
 class Config:
+    """Configuration fixture for Config."""
+
     count: int = 1
     enabled: bool = True
     optional: bool | None = True
@@ -27,6 +30,8 @@ class Config:
 
 @dataclass
 class Child:
+    """Configuration fixture for Child."""
+
     value: int = 2
     enabled: bool = True
 
@@ -34,7 +39,7 @@ class Child:
 MODES = ["permissive", "strict", "known"]
 
 
-def parse_config(parser, mode, **kwargs):
+def parse_config(parser: Parsley[Config], mode: str, **kwargs: object) -> Config:
     """Exercise the same configuration contract through all high-level modes."""
     if mode == "known":
         config, _ = parser.parse_known_arguments(**kwargs)
@@ -45,8 +50,11 @@ def parse_config(parser, mode, **kwargs):
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("sequence_type", [list, tuple])
 def test_explicit_argv_is_independent_and_inputs_are_unchanged(
-    monkeypatch, mode, sequence_type
-):
+    monkeypatch: pytest.MonkeyPatch,
+    mode: str,
+    sequence_type: type[list[str]] | type[tuple[str, ...]],
+) -> None:
+    """Verify explicit argv is independent and inputs are unchanged."""
     process_argv = ["program", "--count", "invalid", "--unknown"]
     monkeypatch.setattr(sys, "argv", process_argv)
     argv = sequence_type(["--count", "7", "--child.enabled", "0"])
@@ -59,14 +67,20 @@ def test_explicit_argv_is_independent_and_inputs_are_unchanged(
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_empty_argv_does_not_read_process_arguments(monkeypatch, mode):
+def test_empty_argv_does_not_read_process_arguments(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    """Verify empty argv does not read process arguments."""
     monkeypatch.setattr(sys, "argv", ["program", "--help", "--count", "invalid"])
     assert parse_config(create_parsley(Config), mode, argv=[]) == Config()
 
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("kwargs", [{}, {"argv": None}])
-def test_implicit_argv_keeps_existing_behavior(monkeypatch, mode, kwargs):
+def test_implicit_argv_keeps_existing_behavior(
+    monkeypatch: pytest.MonkeyPatch, mode: str, kwargs: dict[str, None]
+) -> None:
+    """Verify implicit argv keeps existing behavior."""
     process_argv = ["program", "--count", "9", "--enabled", "false"]
     monkeypatch.setattr(sys, "argv", process_argv)
     assert parse_config(create_parsley(Config), mode, **kwargs) == Config(
@@ -75,7 +89,10 @@ def test_implicit_argv_keeps_existing_behavior(monkeypatch, mode, kwargs):
     assert process_argv == ["program", "--count", "9", "--enabled", "false"]
 
 
-def test_legacy_permissive_entrypoints_discard_unknown_arguments(monkeypatch):
+def test_legacy_permissive_entrypoints_discard_unknown_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify legacy permissive entrypoints discard unknown arguments."""
     monkeypatch.setattr(sys, "argv", ["program", "train", "--outer", "value"])
     parser = create_parsley(Config)
     assert parser.parse_arguments() == Config()
@@ -86,7 +103,10 @@ def test_legacy_permissive_entrypoints_discard_unknown_arguments(monkeypatch):
 @pytest.mark.parametrize(
     "entrypoint", ["parse_arguments", "parse_command_line_arguments"]
 )
-def test_strict_unknown_arguments_use_argparse_errors(entrypoint, capsys):
+def test_strict_unknown_arguments_use_argparse_errors(
+    entrypoint: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify strict unknown arguments use argparse errors."""
     parser = create_parsley(Config)
     kwargs = {
         "argv" if entrypoint == "parse_arguments" else "args": ["--enabld", "false"]
@@ -97,7 +117,8 @@ def test_strict_unknown_arguments_use_argparse_errors(entrypoint, capsys):
     assert "unrecognized arguments: --enabld false" in capsys.readouterr().err
 
 
-def test_strict_errors_precede_configuration_resolution(tmp_path):
+def test_strict_errors_precede_configuration_resolution(tmp_path: Path) -> None:
+    """Verify strict errors precede configuration resolution."""
     path = tmp_path / "broken.yaml"
     path.write_text("x: [")
     parser = create_parsley(Config)
@@ -110,7 +131,8 @@ def test_strict_errors_precede_configuration_resolution(tmp_path):
         resolve.assert_not_called()
 
 
-def test_parse_known_preserves_exact_argparse_order():
+def test_parse_known_preserves_exact_argparse_order() -> None:
+    """Verify parse known preserves exact argparse order."""
     argv = [
         "train",
         "--outer",
@@ -142,7 +164,10 @@ def test_parse_known_preserves_exact_argparse_order():
     assert argv == original
 
 
-def test_parse_known_implicit_argv_returns_unknown_tokens(monkeypatch):
+def test_parse_known_implicit_argv_returns_unknown_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify parse known implicit argv returns unknown tokens."""
     monkeypatch.setattr(
         sys, "argv", ["program", "--outer", "x", "--count", "3", "tail"]
     )
@@ -151,7 +176,8 @@ def test_parse_known_implicit_argv_returns_unknown_tokens(monkeypatch):
     assert remaining == ["--outer", "x", "tail"]
 
 
-def test_parse_known_parses_and_resolves_only_once():
+def test_parse_known_parses_and_resolves_only_once() -> None:
+    """Verify parse known parses and resolves only once."""
     parser = create_parsley(Config)
     with (
         patch.object(
@@ -172,10 +198,14 @@ def test_parse_known_parses_and_resolves_only_once():
     assert resolve.call_count == 1
 
 
-def test_two_stage_dispatcher_uses_explicit_arguments(monkeypatch):
+def test_two_stage_dispatcher_uses_explicit_arguments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify two stage dispatcher uses explicit arguments."""
     monkeypatch.setattr(sys, "argv", ["unrelated", "--help"])
 
-    def parse_job(argv: Sequence[str]):
+    def parse_job(argv: Sequence[str]) -> tuple[Config, str]:
+        """Build the parse job fixture result."""
         config, remaining = create_parsley(Config).parse_known_arguments(argv=argv)
         dispatcher = argparse.ArgumentParser()
         dispatcher.add_argument("--job", choices=["train", "evaluate"], required=True)
@@ -185,7 +215,10 @@ def test_two_stage_dispatcher_uses_explicit_arguments(monkeypatch):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_nested_booleans_precedence_and_null_through_public_api(tmp_path, mode):
+def test_nested_booleans_precedence_and_null_through_public_api(
+    tmp_path: Path, mode: str
+) -> None:
+    """Verify nested booleans precedence and null through public api."""
     path = tmp_path / "config.yaml"
     path.write_text(
         "count: 3\nenabled: true\noptional: null\nlabel: null\nchild:\n  value: 4\n"
@@ -217,14 +250,22 @@ def test_nested_booleans_precedence_and_null_through_public_api(tmp_path, mode):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_packaged_yaml_reference_and_overwrite_through_public_api(tmp_path, mode):
+def test_packaged_yaml_reference_and_overwrite_through_public_api(
+    tmp_path: Path, mode: str
+) -> None:
+    """Verify packaged yaml reference and overwrite through public api."""
+
     @dataclass
     class Preset:
+        """Configuration fixture for Preset."""
+
         x: int = 1
         y: str = "default"
 
     @dataclass
     class WithPreset:
+        """Configuration fixture for WithPreset."""
+
         preset: Preset = field(default_factory=Preset)
 
     path = tmp_path / "config.yaml"
@@ -239,7 +280,8 @@ def test_packaged_yaml_reference_and_overwrite_through_public_api(tmp_path, mode
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_contextual_yaml_errors_through_public_api(tmp_path, mode):
+def test_contextual_yaml_errors_through_public_api(tmp_path: Path, mode: str) -> None:
+    """Verify contextual yaml errors through public api."""
     path = tmp_path / "broken.yaml"
     path.write_text("x: [")
     with pytest.raises(ConfigFileProcessingError) as error:
@@ -250,7 +292,8 @@ def test_contextual_yaml_errors_through_public_api(tmp_path, mode):
     assert isinstance(error.value.__cause__, yaml.YAMLError)
 
 
-def test_strict_cli_does_not_make_yaml_or_dict_keys_strict(tmp_path):
+def test_strict_cli_does_not_make_yaml_or_dict_keys_strict(tmp_path: Path) -> None:
+    """Verify strict cli does not make yaml or dict keys strict."""
     path = tmp_path / "config.yaml"
     path.write_text("count: 4\nunrelated_key: ignored\n")
     parser = create_parsley(Config)
@@ -267,8 +310,9 @@ def test_strict_cli_does_not_make_yaml_or_dict_keys_strict(tmp_path):
     "argv", [None, [], ["--count", "invalid", "--help", "--unknown"]]
 )
 def test_disabled_cli_ignores_tokens_and_preserves_known_remainder(
-    monkeypatch, tmp_path, mode, argv
-):
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mode: str, argv: list[str] | None
+) -> None:
+    """Verify disabled cli ignores tokens and preserves known remainder."""
     process_argv = ["program", "--help", "--enabled", "invalid", "--unknown"]
     monkeypatch.setattr(sys, "argv", process_argv)
     path = tmp_path / "config.yaml"
@@ -288,7 +332,8 @@ def test_disabled_cli_ignores_tokens_and_preserves_known_remainder(
     assert process_argv == ["program", "--help", "--enabled", "invalid", "--unknown"]
 
 
-def test_disabled_cli_keeps_lower_level_explicit_parsing():
+def test_disabled_cli_keeps_lower_level_explicit_parsing() -> None:
+    """Verify disabled cli keeps lower level explicit parsing."""
     parser = create_parsley(Config, should_parse_command_line_arguments=False)
     assert parser.parse_command_line_arguments(args=("--count", "4"), strict=True) == {
         "count": 4
@@ -300,7 +345,14 @@ def test_disabled_cli_keeps_lower_level_explicit_parsing():
     ("argv", "exit_code"),
     [(["--help"], 0), (["--enabled", "invalid"], 2), (["--count"], 2)],
 )
-def test_help_and_known_argument_errors(monkeypatch, capsys, mode, argv, exit_code):
+def test_help_and_known_argument_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    mode: str,
+    argv: list[str] | None,
+    exit_code: int,
+) -> None:
+    """Verify help and known argument errors."""
     process_argv = ["program", "--outer"]
     monkeypatch.setattr(sys, "argv", process_argv)
     original = argv.copy()
@@ -316,7 +368,8 @@ def test_help_and_known_argument_errors(monkeypatch, capsys, mode, argv, exit_co
     assert process_argv == ["program", "--outer"]
 
 
-def test_repeated_calls_do_not_leak_values_or_policy():
+def test_repeated_calls_do_not_leak_values_or_policy() -> None:
+    """Verify repeated calls do not leak values or policy."""
     parser = create_parsley(Config)
     assert parser.parse_arguments(argv=["--count", "7"], strict=True) == Config(count=7)
     with pytest.raises(SystemExit):
@@ -330,7 +383,8 @@ def test_repeated_calls_do_not_leak_values_or_policy():
     assert parser.parse_arguments(argv=[], strict=True) == Config()
 
 
-def test_public_argument_annotations_and_keyword_only_options():
+def test_public_argument_annotations_and_keyword_only_options() -> None:
+    """Verify public argument annotations and keyword only options."""
     for method in (Parsley.parse_arguments, Parsley.parse_known_arguments):
         assert get_type_hints(method)["argv"] == Sequence[str] | None
         assert (
