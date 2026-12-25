@@ -23,17 +23,11 @@ input composition and construction, not scientific lifecycle orchestration.
 
 ## Changes and evidence
 
-Read the relevant caller and regression test before proposing a new abstraction.
-Use the smallest check that distinguishes the bug from correct behavior. Follow
-the local execution and approval rules. Use this repository's [Tox configuration](pyproject.toml)
-and [CI workflow](.github/workflows/ci.yaml) for broader validation.
-
-Design for the next five years of research. Preserve results, provenance and
-reproducible inputs. Retire obsolete designs through recoverable history. Add
-compatibility code only for a named consumer or experiment with a tested need.
-Keep frozen environments and historical artifacts intact.
-
-Report the exact revision, checks run, limitations and any consumer follow-up.
-Distinguish a local change, a verified merge and a published package. Check for
-unique work and live users before proposing cleanup. Follow the owner's approval
-scope for publishing, merging and deleting.
+Read the parser caller and regression test before adding an abstraction. Use the
+[Tox configuration](pyproject.toml) and [CI workflow](.github/workflows/ci.yaml)
+for test, lint, type and packaging scope; README examples need real YAML fixtures.
+Record the source revision, imported package location and checks when reporting
+parser behavior. A source change does not change an installed scientific parser.
+Preserve configuration inputs, frozen environments and historical parse evidence.
+Prefer one composition/construction path; add compatibility only for a named
+consumer with a tested need. Retire obsolete contracts through recoverable history.
