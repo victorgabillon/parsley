@@ -93,20 +93,23 @@ python -m pip install parsley-coco==0.3.0
 
 ### Basic Example
 
-Define your dataclasses and use `create_parsley` to create a parser, then instantiate the dataclass from (for instance) a yaml conf file:
+Define a dataclass and pass explicit CLI tokens. This example needs no files and
+does not consume the host process's command line:
 
 ```python
 from dataclasses import dataclass
 from parsley import create_parsley, Parsley
+
 
 @dataclass
 class Config:
     x: int
     y: str
 
+
 parser: Parsley[Config] = create_parsley(Config)
-config: Config = parser.parse_arguments(config_file_path="path/to/config.yaml")
-print(config)
+config: Config = parser.parse_arguments(argv=["--x", "42", "--y", "hello"], strict=True)
+assert config == Config(x=42, y="hello")
 ```
 
 ### Input Arguments
@@ -116,7 +119,7 @@ print(config)
 The `create_parsley` function initializes a `Parsley` parser for a given dataclass.
 
 - **Arguments**:
-  1. **`dataclass_type`**:
+  1. **`args_dataclass_name`**:
      - The dataclass type you want to parse (e.g., `Config`).
      - This defines the structure of the configuration, including fields, types, and default values.
   2. **`should_parse_command_line_arguments`** (optional):
@@ -134,7 +137,8 @@ The `parse_arguments` method of the `Parsley` parser parses arguments from multi
 
 - **Arguments**:
   1. **`extra_args`** (optional):
-     - A dataclass instance or dictionary containing additional arguments.
+     - A dataclass instance containing additional arguments. Use the generated partial
+       dataclass for selective overrides; dictionaries are not accepted here.
      - These arguments take precedence over command-line arguments, YAML, and dataclass defaults.
   2. **`config_file_path`** (optional):
      - A string specifying the path to a YAML configuration file.
@@ -170,6 +174,7 @@ Consider the following setup:
   ```python
   from dataclasses import dataclass
 
+
   @dataclass
   class Config:
       x: int = 0
@@ -195,7 +200,10 @@ Consider the following setup:
 #### Code Example
 
 ```python
-from parsley.alternative_dataclasses import make_dataclass_with_optional_paths_and_overwrite, make_partial_dataclass_with_optional_paths
+from parsley.alternative_dataclasses import (
+    make_dataclass_with_optional_paths_and_overwrite,
+    make_partial_dataclass_with_optional_paths,
+)
 from parsley.factory import create_parsley
 
 parser = create_parsley(Config)
@@ -206,7 +214,7 @@ ExtendedConfig = make_partial_dataclass_with_optional_paths(Config)
 # Parse arguments
 config = parser.parse_arguments(
     config_file_path="tests/yaml_files/config.yaml",
-    extra_args=ExtendedConfig(y= "from_extra")
+    extra_args=ExtendedConfig(y="from_extra"),
 )
 ```
 
@@ -223,8 +231,6 @@ Config(x=42, y="from_extra")
 
 ---
 
-This updated explanation reflects the correct precedence order based on the implementation in the library. Let me know if you need further clarification or adjustments!
-
 ### Union Types, Defaults, and Discriminator Fields
 
 Parsley Coco uses [dacite](https://github.com/konradhalas/dacite) for parsing dictionaries into dataclasses, with `Config(strict=False)`. This means that if a dataclass field is a union of multiple types (e.g., `int | MyDataClass`), and the dataclass has default values, **any compatible type in the union can be used during parsing**. For example, if your YAML provides an integer, it will be parsed as an `int`; if it provides a mapping, it will be parsed as a dataclass.
@@ -237,15 +243,18 @@ Parsley Coco uses [dacite](https://github.com/konradhalas/dacite) for parsing di
 from dataclasses import dataclass
 from typing import Literal
 
+
 @dataclass
 class OptionA:
     discriminator: Literal["A"]
     value: int
 
+
 @dataclass
 class OptionB:
     discriminator: Literal["B"]
     name: str
+
 
 @dataclass
 class Config:
@@ -297,12 +306,13 @@ To handle this, you need to define your `Config` dataclass to include a field fo
 
 ```python
 from dataclasses import dataclass
-from typing import Optional
 from parsley import create_parsley, Parsley
+
 
 @dataclass
 class NestedConfig:
     z: int
+
 
 @dataclass
 class Config:
@@ -310,13 +320,14 @@ class Config:
     y: str
     nested_config: NestedConfig
 
+
 parser: Parsley[Config] = create_parsley(Config)
 config = parser.parse_arguments(config_file_path="path/to/config.yaml")
 print(config)
 ```
 
 In this example:
-- The `Config` dataclass includes a field `nested_config` of type `Optional[NestedConfig]`.
+- The `Config` dataclass includes a required field `nested_config` of type `NestedConfig`.
 - The `NestedConfig` dataclass defines the structure of the nested YAML file.
 - Parsley Coco will automatically resolve the nested YAML file into the `nested_config` field.
 
@@ -337,6 +348,7 @@ from enum import Enum
 from dataclasses import dataclass
 from parsley import create_parsley, Parsley
 
+
 class ModelPreset(str, Enum):
     small = "small"
     large = "large"
@@ -344,46 +356,41 @@ class ModelPreset(str, Enum):
     def get_yaml_file_path(self) -> str:
         return f"presets/{self.value}.yaml"
 
+
 @dataclass
 class ModelConfig:
-    preset: ModelPreset
-    # other fields...
+    layers: int
+    hidden_size: int
+
 
 @dataclass
 class AppConfig:
-    model: ModelConfig
+    model: ModelPreset | ModelConfig
 ```
 
 **YAML Example (`config.yaml`):**
 ```yaml
-model:
-  preset: large
+model: large
 ```
 
 **YAML Example (`presets/large.yaml`):**
 ```yaml
-# Any fields for ModelConfig, e.g.:
 layers: 24
 hidden_size: 1024
 ```
 
-#### How it works
-
-- When you specify `preset: large` in your main YAML, Parsley will instantiate the `ModelPreset.large` enum.
-- Since `ModelPreset` has a `get_yaml_file_path` method, Parsley will call this method to get the path (`presets/large.yaml`), load the YAML file, and use its contents to populate the `ModelConfig` dataclass.
-
-#### Usage
+Run from the directory containing `config.yaml` and `presets/`:
 
 ```python
 parser = create_parsley(AppConfig)
-config = parser.parse_arguments(config_file_path="config.yaml")
-print(config)
+config = parser.parse_arguments(config_file_path="config.yaml", argv=[])
+assert config == AppConfig(model=ModelConfig(layers=24, hidden_size=1024))
 ```
 
-This pattern allows you to keep your main configuration clean and delegate detailed settings to separate YAML files, referenced by simple tags or enum values.
-
-**Tip:**
-You can use this approach with any class, not just Enums, as long as it provides a `get_yaml_file_path()` method returning the YAML path as a string.
+The union permits either a preset name or a directly supplied model mapping.
+Parsley resolves the preset's YAML into the declared `ModelConfig` schema. The
+preset is replaced by the resolved model; it is not retained as a `preset` field.
+See the [executable fixture example](tests/test_readme.py) for the same pattern.
 
 ### Default Behavior Without a Config File
 
@@ -398,10 +405,12 @@ input source, or from a combination of sources.
 from dataclasses import dataclass
 from parsley import create_parsley, Parsley
 
+
 @dataclass
 class Config:
     x: int = 0  # Default value
     y: str = "default"  # Default value
+
 
 parser: Parsley[Config] = create_parsley(Config)
 
@@ -438,7 +447,9 @@ on the composed values, including for nested objects. For example:
 class Required:
     x: int
 
+
 assert create_parsley(Required).parse_arguments(argv=["--x", "3"]).x == 3
+
 
 @dataclass
 class Increment:
@@ -446,6 +457,7 @@ class Increment:
 
     def __post_init__(self):
         self.x += 1
+
 
 parser = create_parsley(Increment)
 assert parser.parse_arguments(argv=[]).x == 1
@@ -518,10 +530,12 @@ Parsley Coco integrates with `argparse` to handle command-line arguments. The pr
 from dataclasses import dataclass
 from parsley import create_parsley, Parsley
 
+
 @dataclass
 class Config:
     x: int
     y: str
+
 
 parser: Parsley[Config] = create_parsley(Config)
 
@@ -586,10 +600,12 @@ For explicit input, define defaults and pass the tokens directly:
 from dataclasses import dataclass
 from parsley import create_parsley
 
+
 @dataclass
 class Config:
     count: int = 1
     enabled: bool = True
+
 
 parser = create_parsley(Config)
 config = parser.parse_arguments(argv=["--count", "6", "--enabled", "false"])
@@ -611,11 +627,13 @@ For a larger application, pass the remainder to another parser without globals:
 import argparse
 from collections.abc import Sequence
 
+
 def parse_job(argv: Sequence[str]) -> tuple[Config, str]:
     config, remaining = create_parsley(Config).parse_known_arguments(argv=argv)
     dispatcher = argparse.ArgumentParser()
     dispatcher.add_argument("--job", choices=["train", "evaluate"], required=True)
     return config, dispatcher.parse_args(remaining).job
+
 
 assert parse_job(["--job", "train", "--count", "6"]) == (Config(count=6), "train")
 ```
@@ -667,8 +685,6 @@ This demonstrates how command-line arguments can override specific fields while 
 
 ---
 
-This section explains how Parsley Coco handles command-line arguments and their priority in the configuration merging process. Let me know if you need further clarification or adjustments!
-
 
 ### Using `extra_args` with `parse_arguments`
 
@@ -699,9 +715,11 @@ from dataclasses import dataclass
 from parsley import create_parsley, Parsley
 from parsley.alternative_dataclasses import make_partial_dataclass_with_optional_paths
 
+
 @dataclass
 class NestedConfig:
     z: int
+
 
 @dataclass
 class Config:
@@ -735,13 +753,12 @@ parser: Parsley[Config] = create_parsley(Config)
 # Define extra arguments using the extended dataclass
 extra_args = PartialConfig(
     x=20,  # Override the value of x
-    nested_config_overwrite=NestedConfig(z=100)  # Override the nested configuration
+    nested_config_overwrite=NestedConfig(z=100),  # Override the nested configuration
 )
 
 # Parse arguments with extra_args
 config = parser.parse_arguments(
-    config_file_path="path/to/config.yaml",
-    extra_args=extra_args
+    config_file_path="path/to/config.yaml", extra_args=extra_args
 )
 
 print(config)
@@ -766,7 +783,10 @@ Config(x=20, y="hello", nested_config=NestedConfig(z=100))
 ---
 ### Using `package_name` for Package-Relative YAML Paths
 
-Parsley Coco supports resolving YAML file paths that start with `package://` by allowing you to specify a `package_name` (or package root path) in several functions, such as `parse_arguments`, `resolve_yaml_file_to_base_dataclass`, and related utilities. This enables you to reference data files within a package using a consistent, package-relative syntax.
+Pass a filesystem package root as `package_name` to `create_parsley`. Nested YAML
+references beginning with `package://` are resolved against that root.
+`parse_arguments` does not accept a `package_name` keyword. Lower-level YAML
+resolution utilities accept it separately.
 
 #### Why Use `package_name`?
 
@@ -793,11 +813,14 @@ nested_config_path_to_yaml_file: "package://data/nested.yaml"
 #### Code Example
 
 ```python
+from dataclasses import dataclass
 from parsley import create_parsley, Parsley
+
 
 @dataclass
 class NestedConfig:
     z: int
+
 
 @dataclass
 class Config:
@@ -805,12 +828,10 @@ class Config:
     y: str
     nested_config: NestedConfig
 
-parser: Parsley[Config] = create_parsley(Config)
 
-# Suppose your package root is '/home/user/my_package'
+parser: Parsley[Config] = create_parsley(Config, package_name="/home/user/my_package")
 config = parser.parse_arguments(
-    config_file_path="/home/user/my_package/data/config.yaml",
-    package_name="/home/user/my_package"
+    config_file_path="/home/user/my_package/data/config.yaml", argv=[]
 )
 print(config)
 ```
@@ -826,7 +847,10 @@ In this example:
 - **Portability**: Ensures that YAML references work regardless of where or how your package is used.
 
 **Tip:**
-Always use the `package_name` argument when you expect to resolve `package://` paths, especially in reusable libraries or packages.
+Set `package_name` on the parser when using `package://` references. Ordinary
+relative paths remain relative to the process working directory, not the YAML
+file containing the reference. The top-level `config_file_path` must itself be a
+filesystem path; it is opened before nested reference resolution.
 
 ### Key Points
 
@@ -836,64 +860,26 @@ Always use the `package_name` argument when you expect to resolve `package://` p
 
 This approach provides a powerful way to programmatically override or extend configurations while maintaining type safety and flexibility.
 
-## Testing
-
-Run the tests using `tox`:
-
-```bash
-tox
-```
-
 ## Development
 
-### Setting Up the Environment
+The repository is [parsley](https://github.com/victorgabillon/parsley).
+The distribution is `parsley-coco` and the import is `parsley`.
+See [contributor guidance](AGENTS.md) for configuration and parser contracts.
 
-1. Clone the repository:
+With the development environment described below, run `tox` for the default
+suite or select the relevant [configured environment](pyproject.toml).
 
-   ```bash
-   git clone https://github.com/victorgabillon/parsley-coco.git
-   cd parsley-coco
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   python -m pip install --upgrade pip
-   pip install .
-   ```
-
-### Running Tests
-
-Use `tox` to run the tests:
-
-```bash
-tox
-```
-
-### Code Formatting and Linting
-
-- Format code with `black` and `isort`:
-
-  ```bash
-  tox -e black
-  tox -e isort
-  ```
-
-- Lint code with `flake8`:
-
-  ```bash
-  tox -e flake8
-  ```
-
-- Type-check with `mypy`:
-
-  ```bash
-  tox -e mypy
-  ```
+| Command | Scope |
+| --- | --- |
+| `tox -e py314` | Python tests |
+| `tox -e lint` | Ruff lint and format checks, then Pylint |
+| `tox -e typecheck` | mypy and Pyright |
+| `tox -e build` | Build distributions |
 
 ## Contributing
 
-Contributions are welcome! Please open an issue or submit a pull request on [GitHub](https://github.com/victorgabillon/parsley-coco).
+Open an issue or submit a pull request on
+[GitHub](https://github.com/victorgabillon/parsley).
 
 ## License
 
@@ -904,14 +890,14 @@ This project is licensed under the [GPL-3.0 License](LICENSE).
 - [dacite](https://github.com/konradhalas/dacite)
 - [argparse](https://docs.python.org/3/library/argparse.html)
 - [PyYAML](https://pyyaml.org/)
+
 ## Python 3.14 development
 
-```bash
-uv venv --python 3.14
-uv pip install -e '.[test,dev]'
-source .venv/bin/activate
-tox
-```
+Use an existing Python 3.14 development environment matching the pinned test,
+lint, typecheck and dev extras in [pyproject.toml](pyproject.toml). Tox may create
+environments and install packages; inspect its configuration before running it
+on a bandwidth-constrained machine. Do not repurpose frozen scientific runtimes
+for development.
 
 Annotations are resolved with `typing.get_type_hints` before dataclass fields
 are copied or used to generate CLI arguments. This supports deferred annotations
