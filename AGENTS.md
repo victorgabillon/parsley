@@ -31,3 +31,13 @@ parser behavior. A source change does not change an installed scientific parser.
 Preserve configuration inputs, frozen environments and historical parse evidence.
 Prefer one composition/construction path; add compatibility only for a named
 consumer with a tested need. Retire obsolete contracts through recoverable history.
+
+## Dependency maintenance
+
+[Dependabot](.github/dependabot.yml) proposes monthly grouped updates; security
+fixes follow repository settings independently. Review scientific and internal
+library changes explicitly; never update frozen consumers or automerge them.
+Keep Ruff revisions in pre-commit, project extras and Tox aligned. Dependabot
+updates supported manifests, not embedded Tox dependencies or shell install pins
+in workflows; reconcile those in the same reviewed candidate. Whole-repository
+Ruff checks in Tox and pre-commit must remain non-mutating.
