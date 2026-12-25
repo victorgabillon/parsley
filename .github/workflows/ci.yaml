@@ -27,8 +27,9 @@ jobs:
           check-latest: true
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip==26.2.2
-          pip install tox==4.67.2
+          python -I scripts/ci_pins.py > "$RUNNER_TEMP/tool-pins.txt"
+          python -m pip install --upgrade -c "$RUNNER_TEMP/tool-pins.txt" pip
+          python -m pip install -c "$RUNNER_TEMP/tool-pins.txt" tox
       - name: Test with tox
         run: tox
 
