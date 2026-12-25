@@ -1,5 +1,7 @@
 # Parsley Coco
 
+[Documentation](index.rst) · [Build and contribute](docs/README.md)
+
 [![Python](https://img.shields.io/badge/Python-3.14-blue)](https://www.python.org)
 [![Checked with mypy](http://www.mypy-lang.org/static/mypy_badge.svg)](http://mypy-lang.org/)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
