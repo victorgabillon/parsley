@@ -1,46 +1,47 @@
-import enum
+"""Literal enum member regression contracts."""
+
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Literal
 
 from dacite import Config
 
 from parsley.utils import from_dict_with_union_handling
 
-StrEnum = getattr(enum, "StrEnum", None)
 
+class Kind(StrEnum):
+    """String-valued discriminator fixture on supported Python versions."""
 
-if StrEnum is None:
-
-    class Kind(str, Enum):
-        A = "A"
-        B = "B"
-else:
-
-    class Kind(StrEnum):
-        A = "A"
-        B = "B"
+    A = "A"
+    B = "B"
 
 
 @dataclass
 class UsesLiteralEnumMember:
+    """Configuration fixture for UsesLiteralEnumMember."""
+
     kind: Literal[Kind.A] | Literal[Kind.B]
     x: int
 
 
 @dataclass
 class OptionA:
+    """Configuration fixture for OptionA."""
+
     discriminator: Literal["A"]
     value: int
 
 
 @dataclass
 class OptionB:
+    """Configuration fixture for OptionB."""
+
     discriminator: Literal["B"]
     name: str
 
 
 def test_literal_enum_member_accepts_string_value() -> None:
+    """Verify literal enum member accepts string value."""
     cfg = Config(cast=[Enum])
     obj = from_dict_with_union_handling(
         UsesLiteralEnumMember, {"kind": "A", "x": 1}, config=cfg
@@ -50,6 +51,7 @@ def test_literal_enum_member_accepts_string_value() -> None:
 
 
 def test_literal_enum_member_rejects_unknown_string() -> None:
+    """Verify literal enum member rejects unknown string."""
     cfg = Config(cast=[Enum])
     try:
         from_dict_with_union_handling(
@@ -58,10 +60,12 @@ def test_literal_enum_member_rejects_unknown_string() -> None:
     except Exception as exc:
         assert "Failed to parse" in str(exc) or "Union" in str(exc)
     else:
-        raise AssertionError("Expected parsing to fail for unknown Literal value")
+        message = "Expected parsing to fail for unknown Literal value"
+        raise AssertionError(message)
 
 
 def test_union_selection_uses_discriminator() -> None:
+    """Verify union selection uses discriminator."""
     cfg = Config(cast=[Enum])
     obj = from_dict_with_union_handling(
         OptionA | OptionB, {"discriminator": "B", "name": "choice"}, config=cfg

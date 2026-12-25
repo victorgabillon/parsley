@@ -1,3 +1,5 @@
+"""Combinedexample regression contracts."""
+
 from dataclasses import dataclass
 from typing import Literal
 
@@ -35,7 +37,6 @@ class TestDataClass2:
     """Test dataclass for parsing."""
 
     first_attribute: int = 2
-    second_attribute: TestDataClass3
     second_attribute: TestDataClass4 | TestDataClass5
 
 
@@ -49,7 +50,7 @@ class TestDataClass:
     fourth_attribute: int = 2
 
 
-def test_conffile():
+def test_conffile() -> None:
     """Test the creation of the Parsley object."""
     parsley = create_parsley(
         should_parse_command_line_arguments=False, args_dataclass_name=TestDataClass
