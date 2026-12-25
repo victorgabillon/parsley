@@ -37,6 +37,7 @@ lint = [
 ]
 
 typecheck = [
+  "types-PyYAML==6.0.12.20261220",
   "mypy==2.5.0",
   "pyright[nodejs]==1.1.414",
 ]
