@@ -1,99 +1,29 @@
 # Parsley Coco
 
-[Documentation](index.rst) · [Build and contribute](docs/README.md)
+Define your configuration once as a Python dataclass, then fill it from command-line
+arguments, YAML and programmatic overrides. Parsley Coco composes those sources
+before constructing the final objects, including nested dataclasses. Use it for
+scripts and applications that need both readable configuration files and a CLI.
 
-[![Python](https://img.shields.io/badge/Python-3.14-blue)](https://www.python.org)
-[![Checked with mypy](http://www.mypy-lang.org/static/mypy_badge.svg)](http://mypy-lang.org/)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![Linting: pylint](https://img.shields.io/badge/linting-pylint-yellowgreen)](https://github.com/PyCQA/pylint)
-[![Tests](https://github.com/victorgabillon/parsley/actions/workflows/ci.yaml/badge.svg)](https://github.com/victorgabillon/parsley/actions)
+[Quick example](#basic-example) ·
+[Development documentation](https://parsley-coco.readthedocs.io/en/latest/) ·
+[PyPI](https://pypi.org/project/parsley-coco/) ·
+[Build and contribute](https://github.com/victorgabillon/parsley/blob/master/docs/README.md)
 
-## Overview
-
-Parsley Coco is a Python library that combines the power of `dacite` and `argparse` to provide a flexible and extensible parser for command-line arguments and configuration files. It supports recursive YAML parsing, dataclass-based argument definitions, and merging of arguments from multiple sources.
-
-
-## Release 0.3.0
-
-Python 3.14 remains required. This release includes the E1 correctness fixes,
-E2a CLI composition APIs, and E2b configuration construction changes.
-
-- Malformed top-level or nested YAML raises a contextual configuration error
-  containing the path, with the original YAML exception as its cause.
-- Boolean CLI values accept case-insensitive `true`/`false` and `1`/`0`.
-  Other tokens, including `yes`/`no` and `on`/`off`, produce an argparse error;
-  the existing `--field VALUE` syntax is unchanged.
-- Generated partial schemas keep separate cache identities for `None` and
-  `notfilled` defaults, independent of call order.
-- `parse_arguments(..., argv=...)` accepts explicit tokens independently of
-  `sys.argv`; `[]` means no CLI input. `strict=True` rejects unknown CLI tokens.
-  Permissive parsing remains the default, and `parse_known_arguments(...)`
-  returns `(configuration, remaining_arguments)` for composed applications.
-- Required fields can be supplied through CLI, YAML, programmatic input, or
-  their combination. Sources are composed before final user dataclasses are
-  constructed; root and nested `__post_init__` hooks run once per final object.
-- Omitted fields use declared defaults or needed factories once per parse.
-  Supplied objects and mutable defaults are isolated between parses.
-
-Precedence remains `extra_args > CLI > YAML > dataclass defaults`. Explicit null,
-supported presets, YAML references, overwrites, discriminated unions, packaged
-YAML, and Python 3.14 annotation resolution are retained. Dependencies are unchanged.
-
-**Compatibility changes:** missing required values now raise
-`dacite.MissingValueError` with field context; the legacy
-`ArgsDataclassDefaultsError` import remains available. A nullable annotation
-without a declared default is still required. Supplied nested mappings use the
-nested type's defaults and skip the parent factory, removing the old difference
-between partial CLI and YAML input. Already constructed factory values are copied
-without reinitialization. Such values containing unresolved presets now raise
-`UnresolvedDefaultError`; use a dataclass type factory or return a resolved value.
-Selected constructor validation errors propagate instead of retrying union arms,
-and `init=False` fields retain normal dataclass initialization behavior.
-
-**Remaining limits:** no new aliases, boolean-switch syntax, collection/Literal/
-union schemas, recursive CLI schemas, required `InitVar` or custom constructor
-parameters, or provenance system. Strict mode only validates CLI arguments.
-See [CLI composition](#explicit-argv-and-cli-composition) and
-[construction and factories](#configuration-construction-and-factories) for
-public signatures, examples, disabled-CLI behavior, and migration details.
-
-## Features
-
-- **Recursive YAML Parsing**: Parse nested YAML files into Python dataclasses.
-- **Dataclass-Based Argument Parsing**: Define arguments using Python dataclasses for type safety and clarity.
-- **Command-Line and Config File Integration**: Merge arguments from command-line inputs, YAML config files, and extra arguments.
-- **`extra_args` Support**: Programmatically provide additional arguments using an extended version of the base dataclass, allowing for flexible overrides and dynamic configurations.
-- **Overwrite Functionality**: Automatically resolve nested configurations and apply overwrite values from YAML files or programmatically provided arguments.
-
-
-## Requirements
-
-- Python 3.14 or higher
+[![PyPI](https://img.shields.io/pypi/v/parsley-coco)](https://pypi.org/project/parsley-coco/)
+[![CI](https://github.com/victorgabillon/parsley/actions/workflows/ci.yaml/badge.svg?branch=master)](https://github.com/victorgabillon/parsley/actions/workflows/ci.yaml?query=branch%3Amaster)
+[![Documentation: latest](https://img.shields.io/badge/docs-latest-blue)](https://parsley-coco.readthedocs.io/en/latest/)
+[![Python compatibility](https://img.shields.io/badge/Python-3.14%2B-blue)](https://pypi.org/project/parsley-coco/)
 
 ## Installation
 
-To install the library, use `pip`:
+Requires **Python 3.14+**. The distribution is `parsley-coco`; the import is `parsley`.
 
 ```bash
-python -m pip install parsley-coco==0.3.0
+python -m pip install parsley-coco
 ```
 
-## Usage
-
-### Table of Contents
-- [Basic Example](#basic-example)
-- [Input Arguments](#input-arguments)
-- [Precedence of Arguments](#precedence-of-arguments)
-- [Union Types, Defaults, and Discriminator Fields](#union-types-defaults-and-discriminator-fields)
-- [Recursive YAML Parsing](#recursive-yaml-parsing)
-- [Using Classes with a YAML Path Method (e.g., Enum Integration)](#using-classes-with-a-yaml-path-method-eg-enum-integration)
-- [Default Behavior Without a Config File](#default-behavior-without-a-config-file)
-- [Command-Line Arguments Handling](#command-line-arguments-handling)
-- [Using `extra_args` with `parse_arguments`](#using-extra_args-with-parse_arguments)
-
----
-
-### Basic Example
+## Basic Example
 
 Define a dataclass and pass explicit CLI tokens. This example needs no files and
 does not consume the host process's command line:
@@ -114,6 +44,28 @@ config: Config = parser.parse_arguments(argv=["--x", "42", "--y", "hello"], stri
 assert config == Config(x=42, y="hello")
 ```
 
+In a command-line script, use `parse_arguments(strict=True)` to read
+`sys.argv[1:]`. Explicit `argv` makes examples and embedded use independent of
+the calling process's command line.
+
+## Find the example you need
+
+- [Precedence](#precedence-of-arguments): `extra_args > CLI > YAML > defaults`.
+- [Parser arguments](#input-arguments) and [CLI composition](#explicit-argv-and-cli-composition).
+- [Nested YAML](#recursive-yaml-parsing) and [named presets](#using-classes-with-a-yaml-path-method-eg-enum-integration).
+- [Unions and discriminators](#union-types-defaults-and-discriminator-fields).
+- [Defaults](#default-behavior-without-a-config-file) and [construction/factories](#configuration-construction-and-factories).
+- [Programmatic overrides](#using-extra_args-with-parse_arguments).
+- [Package-relative paths](#using-package_name-for-package-relative-yaml-paths).
+- [Compatibility notes](#release-030) and [development](#development).
+
+Examples that use YAML require the named files shown in their section. Ordinary
+relative paths resolve from the working directory, not from the referring YAML.
+The short Python blocks within a section build on that section's schema unless
+explicitly marked as standalone.
+
+## Usage reference
+
 ### Input Arguments
 
 #### `create_parsley`
@@ -126,7 +78,12 @@ The `create_parsley` function initializes a `Parsley` parser for a given datacla
      - This defines the structure of the configuration, including fields, types, and default values.
   2. **`should_parse_command_line_arguments`** (optional):
      - A boolean indicating whether command-line arguments should be parsed.
-     - Defaults to `True`. If set to `False`, command-line arguments will be ignored.
+     - Defaults to `True`. If set to `False`, the high-level parse methods ignore CLI input.
+  3. **`logger`** and **`verbosity`** (optional):
+     - Configure Parsley logging; `verbosity` defaults to `0`.
+  4. **`package_name`** (optional):
+     - A filesystem root for nested `package://` YAML references, not an import name.
+     - See [package-relative paths](#using-package_name-for-package-relative-yaml-paths).
 
 - **Returns**:
   - A `Parsley` parser instance that can parse arguments based on the provided dataclass.
@@ -164,74 +121,45 @@ Parsley Coco merges arguments from multiple sources in a specific order of prece
 3. **YAML Configuration File**: Values from the YAML configuration file are used if not overridden by `extra_args` or command-line arguments.
 4. **Default Values in the Dataclass**: If no value is provided from `extra_args`, command-line arguments, or the YAML file, the default values defined in the dataclass are used.
 
-This precedence ensures flexibility while maintaining a clear and predictable merging process.
-
 ---
 
 #### Example
 
-Consider the following setup:
+Save this as `config.yaml` in the working directory:
 
-- **Dataclass**:
-  ```python
-  from dataclasses import dataclass
-
-
-  @dataclass
-  class Config:
-      x: int = 0
-      y: str = "default"
-  ```
-
-- **YAML File (`config.yaml`)**:
-  ```yaml
-  x: 10
-  y: "from_yaml"
-  ```
-
-- **Command-Line Arguments**:
-  ```bash
-  --x 42
-  ```
-
-- **`extra_args`**:
-  ```python
-  {"y": "from_extra"}
-  ```
-
-#### Code Example
-
-```python
-from parsley.alternative_dataclasses import (
-    make_dataclass_with_optional_paths_and_overwrite,
-    make_partial_dataclass_with_optional_paths,
-)
-from parsley.factory import create_parsley
-
-parser = create_parsley(Config)
-
-# creating an extented config dataclass that allows more flexibility (more later in the readme)
-ExtendedConfig = make_partial_dataclass_with_optional_paths(Config)
-
-# Parse arguments
-config = parser.parse_arguments(
-    config_file_path="tests/yaml_files/config.yaml",
-    extra_args=ExtendedConfig(y="from_extra"),
-)
+```yaml
+x: 10
+y: "from_yaml"
 ```
 
-#### Resulting Configuration
+Then run this complete Python example from that directory:
 
 ```python
-Config(x=42, y="from_extra")
+from dataclasses import dataclass
+
+from parsley import create_parsley
+from parsley.alternative_dataclasses import make_partial_dataclass_with_optional_paths
+
+
+@dataclass
+class Config:
+    x: int = 0
+    y: str = "default"
+
+
+PartialConfig = make_partial_dataclass_with_optional_paths(Config)
+config = create_parsley(Config).parse_arguments(
+    config_file_path="config.yaml",
+    extra_args=PartialConfig(y="from_extra"),
+    argv=["--x", "42"],
+    strict=True,
+)
+assert config == Config(x=42, y="from_extra")
 ```
 
-#### Explanation
-
-1. The value of `x` is `42` because the command-line argument `--x 42` overrides the YAML file value (`10`).
-2. The value of `y` is `"from_extra"` because `extra_args` takes precedence over the YAML file (`"from_yaml"`) and the default value (`"default"`).
-
----
+The CLI supplies `x`; `extra_args` supplies `y`. Pass a dataclass instance to
+`extra_args`, not a dictionary. The generated partial type lets you omit fields
+that should remain controlled by other sources.
 
 ### Union Types, Defaults, and Discriminator Fields
 
@@ -324,7 +252,7 @@ class Config:
 
 
 parser: Parsley[Config] = create_parsley(Config)
-config = parser.parse_arguments(config_file_path="path/to/config.yaml")
+config = parser.parse_arguments(config_file_path="config.yaml", argv=[])
 print(config)
 ```
 
@@ -332,8 +260,6 @@ In this example:
 - The `Config` dataclass includes a required field `nested_config` of type `NestedConfig`.
 - The `NestedConfig` dataclass defines the structure of the nested YAML file.
 - Parsley Coco will automatically resolve the nested YAML file into the `nested_config` field.
-
-This ensures that the recursive YAML parsing works seamlessly with your dataclass structure.
 
 ### Using Classes with a YAML Path Method (e.g., Enum Integration)
 
@@ -392,7 +318,7 @@ assert config == AppConfig(model=ModelConfig(layers=24, hidden_size=1024))
 The union permits either a preset name or a directly supplied model mapping.
 Parsley resolves the preset's YAML into the declared `ModelConfig` schema. The
 preset is replaced by the resolved model; it is not retained as a `preset` field.
-See the [executable fixture example](tests/test_readme.py) for the same pattern.
+See the [executable fixture example](https://github.com/victorgabillon/parsley/blob/master/tests/test_readme.py) for the same pattern.
 
 ### Default Behavior Without a Config File
 
@@ -416,8 +342,8 @@ class Config:
 
 parser: Parsley[Config] = create_parsley(Config)
 
-# No config file provided
-config = parser.parse_arguments()
+# No config file or CLI values supplied
+config = parser.parse_arguments(argv=[])
 print(config)
 ```
 
@@ -445,6 +371,11 @@ Each selected user dataclass is constructed once; `__post_init__` runs normally
 on the composed values, including for nested objects. For example:
 
 ```python
+from dataclasses import dataclass
+
+from parsley import create_parsley
+
+
 @dataclass
 class Required:
     x: int
@@ -580,9 +511,9 @@ continue to be ignored by default to support layered parsing.
 
 #### Explicit argv and CLI Composition
 
-The public entrypoints on `Parsley[T]` are:
+Signature reference (not executable Python):
 
-```python
+```text
 parse_arguments(extra_args=None, config_file_path=None, *,
                 argv: Sequence[str] | None = None, strict: bool = False) -> T
 parse_known_arguments(extra_args=None, config_file_path=None, *,
@@ -674,7 +605,7 @@ y: "from_yaml"
 Run the script with:
 
 ```bash
-python example.py --x 42
+python example.py --config_file_name config.yaml --x 42
 ```
 
 Resulting configuration:
@@ -760,7 +691,7 @@ extra_args = PartialConfig(
 
 # Parse arguments with extra_args
 config = parser.parse_arguments(
-    config_file_path="path/to/config.yaml", extra_args=extra_args
+    config_file_path="config.yaml", extra_args=extra_args, argv=[]
 )
 
 print(config)
@@ -802,20 +733,34 @@ Suppose you have a package `my_package` with the following structure:
 my_package/
   data/
     config.yaml
+    nested.yaml
   main.py
 ```
 
 And your YAML file references another YAML file using a package-relative path:
 
 ```yaml
-# config.yaml
+# my_package/data/config.yaml
+x: 10
+y: "hello"
 nested_config_path_to_yaml_file: "package://data/nested.yaml"
 ```
+
+Create `my_package/data/nested.yaml` as well:
+
+```yaml
+z: 42
+```
+
+Run this example from the directory containing `my_package/`. In an installed
+filesystem package, derive its root from that package's `__file__` instead.
 
 #### Code Example
 
 ```python
 from dataclasses import dataclass
+from pathlib import Path
+
 from parsley import create_parsley, Parsley
 
 
@@ -831,16 +776,17 @@ class Config:
     nested_config: NestedConfig
 
 
-parser: Parsley[Config] = create_parsley(Config, package_name="/home/user/my_package")
+package_root = Path("my_package").resolve()
+parser: Parsley[Config] = create_parsley(Config, package_name=str(package_root))
 config = parser.parse_arguments(
-    config_file_path="/home/user/my_package/data/config.yaml", argv=[]
+    config_file_path=str(package_root / "data/config.yaml"), argv=[]
 )
 print(config)
 ```
 
 In this example:
-- Any YAML path in your config that starts with `package://` will be resolved relative to `/home/user/my_package`.
-- For instance, `package://data/nested.yaml` becomes `/home/user/my_package/data/nested.yaml`.
+- Any YAML path in your config that starts with `package://` will be resolved relative to `package_root`.
+- For instance, `package://data/nested.yaml` becomes `package_root / "data/nested.yaml"`.
 
 #### When Is This Needed?
 
@@ -854,22 +800,67 @@ relative paths remain relative to the process working directory, not the YAML
 file containing the reference. The top-level `config_file_path` must itself be a
 filesystem path; it is opened before nested reference resolution.
 
-### Key Points
+### Override recap
 
 1. **Extended Dataclass**: The `make_partial_dataclass_with_optional_paths` function creates an extended version of the base dataclass with optional fields for paths and overwrites.
 2. **Partial Instantiation**: The extended dataclass allows partial instantiation, making it flexible for use with `extra_args`.
 3. **Priority**: Values provided via `extra_args` take precedence over those in the YAML file or command-line arguments.
 
-This approach provides a powerful way to programmatically override or extend configurations while maintaining type safety and flexibility.
+## Release 0.3.0
+
+Compatibility, construction changes and supported limits:
+
+Python 3.14 remains required. This release includes YAML/boolean correctness fixes,
+CLI composition APIs and configuration construction changes.
+
+- Malformed top-level or nested YAML raises a contextual configuration error
+  containing the path, with the original YAML exception as its cause.
+- Boolean CLI values accept case-insensitive `true`/`false` and `1`/`0`.
+  Other tokens, including `yes`/`no` and `on`/`off`, produce an argparse error;
+  the existing `--field VALUE` syntax is unchanged.
+- Generated partial schemas keep separate cache identities for `None` and
+  `notfilled` defaults, independent of call order.
+- `parse_arguments(..., argv=...)` accepts explicit tokens independently of
+  `sys.argv`; `[]` means no CLI input. `strict=True` rejects unknown CLI tokens.
+  Permissive parsing remains the default, and `parse_known_arguments(...)`
+  returns `(configuration, remaining_arguments)` for composed applications.
+- Required fields can be supplied through CLI, YAML, programmatic input, or
+  their combination. Sources are composed before final user dataclasses are
+  constructed; root and nested `__post_init__` hooks run once per final object.
+- Omitted fields use declared defaults or needed factories once per parse.
+  Supplied objects and mutable defaults are isolated between parses.
+
+Precedence remains `extra_args > CLI > YAML > dataclass defaults`. Explicit null,
+supported presets, YAML references, overwrites, discriminated unions, packaged
+YAML, and Python 3.14 annotation resolution are retained. Dependencies are unchanged.
+
+**Compatibility changes:** missing required values now raise
+`dacite.MissingValueError` with field context; the legacy
+`ArgsDataclassDefaultsError` import remains available. A nullable annotation
+without a declared default is still required. Supplied nested mappings use the
+nested type's defaults and skip the parent factory, removing the old difference
+between partial CLI and YAML input. Already constructed factory values are copied
+without reinitialization. Such values containing unresolved presets now raise
+`UnresolvedDefaultError`; use a dataclass type factory or return a resolved value.
+Selected constructor validation errors propagate instead of retrying union arms,
+and `init=False` fields retain normal dataclass initialization behavior.
+
+**Remaining limits:** no new aliases, boolean-switch syntax, collection/Literal/
+union schemas, recursive CLI schemas, required `InitVar` or custom constructor
+parameters, or provenance system. Strict mode only validates CLI arguments.
+See [CLI composition](#explicit-argv-and-cli-composition) and
+[construction and factories](#configuration-construction-and-factories) for
+public signatures, examples, disabled-CLI behavior, and migration details.
+
 
 ## Development
 
 The repository is [parsley](https://github.com/victorgabillon/parsley).
 The distribution is `parsley-coco` and the import is `parsley`.
-See [contributor guidance](AGENTS.md) for configuration and parser contracts.
+See [contributor guidance](https://github.com/victorgabillon/parsley/blob/master/AGENTS.md) for configuration and parser contracts.
 
-With the development environment described below, run `tox` for the default
-suite or select the relevant [configured environment](pyproject.toml).
+With the [development environment below](#python-314-development), run `tox` for the default
+suite or select the relevant [configured environment](https://github.com/victorgabillon/parsley/blob/master/pyproject.toml).
 
 | Command | Scope |
 | --- | --- |
@@ -878,25 +869,10 @@ suite or select the relevant [configured environment](pyproject.toml).
 | `tox -e typecheck` | mypy and Pyright |
 | `tox -e build` | Build distributions |
 
-## Contributing
-
-Open an issue or submit a pull request on
-[GitHub](https://github.com/victorgabillon/parsley).
-
-## License
-
-This project is licensed under the [GPL-3.0 License](LICENSE).
-
-## Acknowledgments
-
-- [dacite](https://github.com/konradhalas/dacite)
-- [argparse](https://docs.python.org/3/library/argparse.html)
-- [PyYAML](https://pyyaml.org/)
-
-## Python 3.14 development
+### Python 3.14 development
 
 Use an existing Python 3.14 development environment matching the pinned test,
-lint, typecheck and dev extras in [pyproject.toml](pyproject.toml). Tox may create
+lint, typecheck and dev extras in [pyproject.toml](https://github.com/victorgabillon/parsley/blob/master/pyproject.toml). Tox may create
 environments and install packages; inspect its configuration before running it
 on a bandwidth-constrained machine. Do not repurpose frozen scientific runtimes
 for development.
@@ -905,3 +881,18 @@ Annotations are resolved with `typing.get_type_hints` before dataclass fields
 are copied or used to generate CLI arguments. This supports deferred annotations
 and existing string forward references without mutating the input dataclass.
 `typing.Union` and `A | B` share Python 3.14's `types.UnionType` representation.
+
+## Contributing
+
+Open an issue or submit a pull request on
+[GitHub](https://github.com/victorgabillon/parsley).
+
+## License
+
+This project is licensed under the [GPL-3.0 License](https://github.com/victorgabillon/parsley/blob/master/LICENSE).
+
+## Acknowledgments
+
+- [dacite](https://github.com/konradhalas/dacite)
+- [argparse](https://docs.python.org/3/library/argparse.html)
+- [PyYAML](https://pyyaml.org/)
