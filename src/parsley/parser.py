@@ -12,14 +12,16 @@ import logging
 import os
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict
+from contextlib import redirect_stderr
+from dataclasses import replace
+from io import StringIO
 from typing import Any
 
 import yaml
-from rich.pretty import pretty_repr
 
 from parsley.construction import build_configuration
 from parsley.errors import ConfigFileProcessingError
+from parsley.inspection import InspectionError, _Inspection, _Trace
 from parsley.logger import get_parsley_logger
 from parsley.recursive_dataclass_with_path_to_yaml import (
     resolve_extended_dict_to_dict_allow_notfilled,
@@ -123,6 +125,7 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         self.logger = logger if logger is not None else parsley_logger
         self.verbosity = verbosity
         self._layers: list[tuple[Mapping[str, Any], Source]] = []
+        self._inspection: _Inspection | None = None
 
         # attributes to be set and saved at runtime
         self.args_config_file = None
@@ -130,7 +133,9 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
 
     def _info(self, message: str, *args: Any) -> None:
         """Apply local verbosity without altering logger or handler settings."""
-        if self.verbosity is None or self.verbosity <= logging.INFO:
+        if self._inspection is None and (
+            self.verbosity is None or self.verbosity <= logging.INFO
+        ):
             self.logger.info(message, *args)
 
     def parse_command_line_arguments(
@@ -194,6 +199,11 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
                 raise_error_with_nones=False,
                 package_name=self.package_name,
                 strict_keys=self.strict_config,
+                _trace=_Trace(
+                    self._inspection, Source("cli" if source == "CLI" else "extra")
+                )
+                if self._inspection
+                else None,
             )
         except Exception as exc:
             exc.add_note(f"While resolving {source} input.")
@@ -216,6 +226,9 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
                 raise_error_with_nones=False,
                 package_name=self.package_name,
                 strict_keys=self.strict_config,
+                _trace=_Trace(self._inspection, Source("yaml", config_file_path))
+                if self._inspection
+                else None,
             )
             args_config_file = remove_notfilled_values(
                 d=args_config_file, keep_empty=True
@@ -297,7 +310,7 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
 
         assert self.merged_args is not None
 
-        self._info("Merged args %s", pretty_repr(self.merged_args))
+        self._info("Merged args %s", self.merged_args)
 
         try:
             dataclass_args = build_configuration(
@@ -307,13 +320,16 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
                     for key, value in self.merged_args.items()
                     if key not in controls
                 },
-                resolve_defaults=lambda data, schema: (
+                resolve_defaults=lambda data, schema, path: (
                     resolve_extended_dict_to_dict_allow_notfilled(
                         data,
                         schema,
                         raise_error_with_nones=False,
                         package_name=self.package_name,
                         strict_keys=self.strict_config,
+                        _trace=_Trace(self._inspection, Source("default"), path)
+                        if self._inspection
+                        else None,
                     )
                 ),
             )
@@ -328,7 +344,7 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
                     f"While constructing {self.args_dataclass_name.__name__} from composed inputs."
                 )
             raise
-        self._info("Final Merged args %s", asdict(dataclass_args))
+        self._info("Final Merged args %s", dataclass_args)
         return dataclass_args
 
     def parse_arguments(
@@ -410,6 +426,76 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         return configuration, remaining
 
     def parse_result(
+        self,
+        extra_args: IsDataclass | Mapping[str, Any] | None = None,
+        config_file_path: str | None = None,
+        *,
+        argv: Sequence[str] | None = None,
+        strict: bool = False,
+        inspect: bool = False,
+        redact: Sequence[str] = (),
+    ) -> ParseResult[T]:
+        """Parse once, optionally collecting redacted input history.
+
+        Inspection observes the normal resolver and never evaluates unused
+        factories. It suppresses Parsley's raw value logs and reports value-free
+        InspectionError diagnostics. The returned configuration remains raw.
+        Redaction accepts dotted field paths or glob patterns; sensitive metadata,
+        repr=False fields and common credential names are hidden automatically.
+        """
+        inspection = _Inspection(self.args_dataclass_name, redact) if inspect else None
+        self._inspection = inspection
+        try:
+            if inspection:
+                # Argparse owns conversion; capture its potentially value-bearing
+                # error text without changing its actions, defaults or exit policy.
+                with redirect_stderr(StringIO()):
+                    result = self._parse_result(
+                        extra_args, config_file_path, argv=argv, strict=strict
+                    )
+                return replace(
+                    result, history=inspection.finish(result), _redact=inspection.redact
+                )
+            result = self._parse_result(
+                extra_args, config_file_path, argv=argv, strict=strict
+            )
+            return replace(result, _redact=tuple(redact)) if redact else result
+        except SystemExit as exc:
+            if inspection is None or exc.code in (None, 0):
+                raise
+            raise InspectionError(
+                "", "invalid CLI option or value; consult --help", Source("cli")
+            ) from None
+        except Exception as exc:
+            if inspection is None:
+                raise
+            current_path, source = inspection.current
+            path = (
+                getattr(exc, "field_path", None)
+                or getattr(exc, "path", None)
+                or current_path
+            )
+            categories = {
+                "MissingValueError": "required value is missing",
+                "WrongTypeError": "value does not match the field type",
+                "UnionMatchError": "value does not match a supported union alternative",
+                "FieldUnionParsingError": "value does not match the field type",
+                "UnknownConfigKeyError": "unknown configuration key",
+                "ConfigFileProcessingError": "YAML file cannot be parsed",
+                "YamlFileReadError": "YAML file cannot be read",
+                "UnresolvedDefaultError": "default contains an unresolved preset",
+                "PresenceTrackingError": "optional argparse defaults must use SUPPRESS",
+            }
+            reason = categories.get(
+                type(exc).__name__, "resolution or constructor validation failed"
+            )
+            if getattr(exc, "field_path", None):
+                source = input_source(self._layers, path)
+            raise InspectionError(path, reason, Source(source.kind)) from None
+        finally:
+            self._inspection = None
+
+    def _parse_result(
         self,
         extra_args: IsDataclass | Mapping[str, Any] | None = None,
         config_file_path: str | None = None,

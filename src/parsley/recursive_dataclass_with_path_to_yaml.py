@@ -12,6 +12,7 @@ from dacite import DaciteError
 
 from parsley.construction import build_configuration, convert_value
 from parsley.errors import ConfigFileProcessingError
+from parsley.inspection import _Trace  # noqa: TC001 - public resolver annotations remain introspectable
 from parsley.logger import get_parsley_logger
 from parsley.resolution import check_keys, schema_hints
 from parsley.sentinels import is_notfilled, notfilled
@@ -181,6 +182,7 @@ def _resolve_field(
     data: Mapping[str, Any],
     package_name: str | None,
     strict_keys: bool,
+    trace: _Trace | None = None,
 ) -> Any:
     """Resolve one supplied value/path/overwrite through the original field type."""
     value = data.get(name, notfilled)
@@ -190,7 +192,7 @@ def _resolve_field(
         return notfilled
 
     def resolve_nested(field_type: Any, item: Mapping[str, Any]) -> dict[str, Any]:
-        return _resolve_mapping(item, field_type, package_name, strict_keys)
+        return _resolve_mapping(item, field_type, package_name, strict_keys, trace)
 
     if not is_or_contains_dataclass(hint):
         return convert_value(hint, value, resolve_nested)
@@ -211,19 +213,26 @@ def _resolve_field(
             raise PathValueTypeError(type(path))
         parts.append(
             resolve_yaml_file_to_dict_allow_notfilled(
-                path, hint, False, package_name, strict_keys=strict_keys
+                path,
+                hint,
+                False,
+                package_name,
+                strict_keys=strict_keys,
+                _trace=trace.file(path) if trace else None,
             )
         )
     if not is_notfilled(value):
         provider = getattr(value, "get_yaml_file_path", None)
         if provider is not None:
+            preset_path = provider()
             parts.append(
                 resolve_yaml_file_to_dict_allow_notfilled(
-                    provider(),
+                    preset_path,
                     hint,
                     False,
                     package_name,
                     strict_keys=strict_keys,
+                    _trace=trace.file(preset_path, preset=True) if trace else None,
                 )
             )
         else:
@@ -240,21 +249,36 @@ def _resolve_field(
 
 
 def _resolve_mapping(
-    data: Mapping[str, Any], schema: Any, package_name: str | None, strict_keys: bool
+    data: Mapping[str, Any],
+    schema: Any,
+    package_name: str | None,
+    strict_keys: bool,
+    trace: _Trace | None = None,
 ) -> dict[str, Any]:
     """Resolve supplied fields against original annotations, without defaults."""
+    if trace:
+        trace.inspection.current = (trace.path, trace.source)
     if strict_keys:
         check_keys(data, schema)
     resolved: dict[str, Any] = {}
     for name, hint in schema_hints(schema, data).items():
+        child = trace.child(name) if trace else None
+        if child:
+            child.inspection.current = (child.path, child.source)
         try:
-            value = _resolve_field(name, hint, data, package_name, strict_keys)
+            value = _resolve_field(name, hint, data, package_name, strict_keys, child)
         except DaciteError as exc:
             raise FieldUnionParsingError(
                 [f"Failed to parse field {name!r} as {hint}: {exc}"]
             ) from exc
         if not is_notfilled(value):
             resolved[name] = value
+            if child and (
+                not is_or_contains_dataclass(hint)
+                or not isinstance(value, Mapping)
+                or not value
+            ):
+                child.record(value)
     return resolved
 
 
@@ -265,6 +289,7 @@ def resolve_extended_dict_to_dict_allow_notfilled[T: IsDataclass](
     package_name: str | None = None,
     *,
     strict_keys: bool = False,
+    _trace: _Trace | None = None,
 ) -> dict[str, Any]:
     """Resolve sparse mapping input without generating or constructing dataclasses.
 
@@ -279,7 +304,7 @@ def resolve_extended_dict_to_dict_allow_notfilled[T: IsDataclass](
     if not isinstance(dicto, Mapping):
         message = f"Expected a configuration mapping for {base_cls}, got {type(dicto).__name__}."
         raise TypeError(message)
-    return _resolve_mapping(dicto, base_cls, package_name, strict_keys)
+    return _resolve_mapping(dicto, base_cls, package_name, strict_keys, _trace)
 
 
 def resolve_dict_to_base_dataclass[T: IsDataclass](
@@ -299,7 +324,7 @@ def resolve_dict_to_base_dataclass[T: IsDataclass](
     return build_configuration(
         base_cls,
         resolved,
-        lambda data, schema: resolve_extended_dict_to_dict_allow_notfilled(
+        lambda data, schema, _path: resolve_extended_dict_to_dict_allow_notfilled(
             data, schema, False, package_name, strict_keys=strict_keys
         ),
     )
@@ -312,6 +337,7 @@ def resolve_yaml_file_to_dict_allow_notfilled[T: IsDataclass](
     package_name: str | None = None,
     *,
     strict_keys: bool = False,
+    _trace: _Trace | None = None,
 ) -> dict[str, Any]:
     """Resolve a YAML file to a dataclass object.
 
@@ -329,6 +355,8 @@ def resolve_yaml_file_to_dict_allow_notfilled[T: IsDataclass](
         Exception: If the YAML file cannot be read.
 
     """
+    if _trace:
+        _trace.inspection.current = (_trace.path, _trace.source)
     yaml_path_resolved = resolve_package_path(path=yaml_path, package_root=package_name)
     try:
         with open(yaml_path_resolved, encoding="utf-8") as f:
@@ -345,6 +373,7 @@ def resolve_yaml_file_to_dict_allow_notfilled[T: IsDataclass](
             raise_error_with_nones=raise_error_with_nones,
             package_name=package_name,
             strict_keys=strict_keys,
+            _trace=_trace,
         )
     except Exception as exc:
         exc.add_note(f"While resolving YAML file {yaml_path!r}.")
@@ -389,7 +418,7 @@ def resolve_yaml_file_to_base_dataclass[T: IsDataclass](
         return build_configuration(
             base_cls,
             resolved,
-            lambda data, schema: resolve_extended_dict_to_dict_allow_notfilled(
+            lambda data, schema, _path: resolve_extended_dict_to_dict_allow_notfilled(
                 data, schema, False, package_name, strict_keys=strict_keys
             ),
         )

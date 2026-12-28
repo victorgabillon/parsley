@@ -45,4 +45,7 @@ def test_programmatic_object_input_retains_attached_controls() -> None:
     """The parser's object entrypoint uses the same legacy adapter."""
     original = Root()
     original.child_overwrite = Child(0)  # type: ignore[attr-defined]
-    assert create_parsley(Root).parse_arguments(argv=[], extra_args=original).child.count == 0
+    assert (
+        create_parsley(Root).parse_arguments(argv=[], extra_args=original).child.count
+        == 0
+    )
