@@ -12,7 +12,7 @@ import logging
 import os
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, fields
+from dataclasses import asdict
 from typing import Any
 
 import yaml
@@ -24,6 +24,7 @@ from parsley.logger import get_parsley_logger
 from parsley.recursive_dataclass_with_path_to_yaml import (
     resolve_extended_dict_to_dict_allow_notfilled,
     resolve_yaml_file_to_dict_allow_notfilled,
+    sparse_values,
 )
 from parsley.resolution import (
     ParseResult,
@@ -235,15 +236,7 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         """Normalize selective Python inputs with consistent source diagnostics."""
         if extra_args is None:
             return {}
-        data = (
-            extra_args
-            if isinstance(extra_args, Mapping)
-            else {
-                item.name: value
-                for item in fields(extra_args)
-                if not is_notfilled(value := getattr(extra_args, item.name))
-            }
-        )
+        data = sparse_values(extra_args)
         return self._resolve_inputs(data, "extra_args")
 
     def parse_arguments_with_command_line_args(

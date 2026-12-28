@@ -207,3 +207,12 @@ Literal CLI conversion), with a baseline witness and an explicit compatibility
 decision. Defer include-history APIs, environment adapters and additional caches
 until a concrete consumer needs them. Keep replacement by another library open,
 but evaluate it against these same real contracts and constructor semantics.
+
+### Attached virtual controls
+
+The public object adapters continue to accept documented `_overwrite` and
+`_path_to_yaml_file` attributes attached to a regular dataclass instance, including
+nested instances. They are read alongside declared fields without copying arbitrary
+undeclared attributes. New consumers should prefer sparse mappings. This form was
+used by Chipiron one-match callers; `tests/test_object_controls.py` preserves its
+compatibility with the published 0.4.0 behavior.
