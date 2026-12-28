@@ -1,11 +1,12 @@
-# Proposed 0.4.0 release
+# Parsley 0.4.0 release
 
-P2 review, 28 December 2026. This is a local release proposal; the version,
-dependencies and published artifacts have not changed.
+Release candidate, 28 December 2026. Publication follows the existing trusted
+release workflow after required checks. Artifact verification and consumer
+adoption use the actual published bytes; no scientific runtime is migrated.
 
 ## Recommendation and changelog
 
-Use **0.4.0**, rather than a patch release: the optional result API and mapping
+Version **0.4.0** is appropriate rather than a patch release: the optional result API and mapping
 inputs extend the public surface, and library logging becomes application-owned.
 Keep Parsley small; the production Bootstrap proof chose direct argparse where
 source composition was unnecessary.
@@ -26,6 +27,17 @@ requires suppressed optional argparse defaults. It does not offer scientific
 identity, full source history, strict coercion or unambiguous union selection.
 Mapping overrides contain input mappings/scalars; existing constructed leaf
 objects can be converted with `dataclasses.asdict` at the application boundary.
+
+Compatibility review against upstream master also corrects three release edge
+cases: method-free schemas preserve `init=False`, nested field aliases do not
+duplicate generated overwrite aliases, and shared argparse destinations retain
+legacy None-default omission. Focused negative controls reproduced all three.
+
+Intentional changes: explicit YAML/programmatic null is preserved; nonmapping YAML
+and conflicting dotted paths fail clearly; generated CLI namespaces omit absent
+options; parser creation no longer configures global logging. Nullable CLI words
+and unknown-key checking remain opt-in. Existing partial helpers, source precedence
+and default-factory/constructor behavior remain supported.
 
 ## P1 design review
 
@@ -77,10 +89,9 @@ scientific replay, a real recovery run or complete NORMAL/FULL evidence.
 
 ## Publication and adoption sequence
 
-1. Review the library and separate consumer commits. The owner accepted the GUI
-   mapping representation; its external compatibility note must accompany adoption.
-   Authorize publication/setup separately. Set version 0.4.0 and
-   finalize this changelog only for the approved release candidate.
+1. Integrate the reviewed library candidate with version 0.4.0 and this changelog.
+   The owner accepted the GUI mapping representation; its external compatibility
+   note accompanies consumer adoption.
 2. Use ordinary Parsley [PR CI](../.github/workflows/ci.yaml),
    [docs CI](../.github/workflows/docs.yml) and the existing
    [release build](../.github/workflows/release.yml) checks. Verify wheel/sdist members
@@ -98,8 +109,9 @@ scientific replay, a real recovery run or complete NORMAL/FULL evidence.
    together with its hash-qualified `requirements/validation-py314.txt` entry and
    ordinary argument/type checks. No synchronized runtime release is necessary.
 
-Remaining publication blockers are authorization, approved version/artifacts and
-exact installed/hosted qualification. Existing scientific environments and saved
+Publication/adoption authorization has been granted. Remaining gates are the
+ordinary required checks, trusted release, actual artifact verification and
+exact installed-consumer qualification. Existing scientific environments and saved
 producer identities remain bound to their original packages; this sequence does
 not authorize migration or resume with a different producer.
 

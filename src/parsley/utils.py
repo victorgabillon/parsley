@@ -495,9 +495,16 @@ def add_arguments_from_dataclass(
         converter = _parse_cli_bool if argument_type is bool else argument_type
         if allow_cli_none and is_optional_type(f.type):
             converter = partial(_nullable_cli_value, converter=converter)
+        # Generated overwrite paths keep their long option, not the original
+        # field's aliases; copying them would register each nested alias twice.
+        aliases = (
+            ()
+            if any(part.endswith("_overwrite") for part in name.split("."))
+            else f.metadata.get("aliases", ())
+        )
         parser.add_argument(
             f"--{name}",
-            *f.metadata.get("aliases", ()),
+            *aliases,
             dest=name,
             type=converter,
             default=argparse.SUPPRESS,
@@ -518,6 +525,7 @@ def extend_with_config(cls: type[Any]) -> type[Any]:
                 default_factory=f.default_factory,
                 metadata=f.metadata,
                 kw_only=f.kw_only,
+                init=f.init,
             ),
         )
         for f in fields(cls)

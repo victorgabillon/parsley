@@ -10,7 +10,12 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from parsley import Parsley, Source, create_parsley
+from parsley import (
+    Parsley,
+    Source,
+    create_parsley,
+    make_partial_dataclass_with_optional_paths,
+)
 from parsley.logger import get_parsley_logger
 from parsley.resolution import PresenceTrackingError, UnknownConfigKeyError
 
@@ -416,3 +421,80 @@ def test_extra_file_selection_preserves_precedence_and_legacy_diagnostic(
     assert result.sources["seed"] == Source("yaml", str(second))
     assert "config_file_name" not in result.provided
     assert parser.merged_args["config_file_name"] == str(second)
+
+
+@pytest.mark.parametrize("source", ["cli", "partial"])
+def test_init_false_field_before_required_input(source: str) -> None:
+    """An ordinary non-input field must not become a positional default."""
+    calls: list[int] = []
+
+    @dataclass
+    class DerivedFirst:
+        """A valid field order with a derived value and a required input."""
+
+        derived: int = field(default=0, init=False)
+        required: int
+
+        def __post_init__(self) -> None:
+            """Compute the derived value once after composition."""
+            self.derived = self.required * 2
+            calls.append(self.required)
+
+    parser = create_parsley(DerivedFirst)
+    extra = (
+        make_partial_dataclass_with_optional_paths(DerivedFirst)(required=3)
+        if source == "partial"
+        else None
+    )
+    result = parser.parse_arguments(
+        argv=["--required", "3"] if source == "cli" else [], extra_args=extra
+    )
+    assert result.required == 3
+    assert result.derived == 6
+    assert calls == [3]
+
+
+def test_nested_alias_does_not_duplicate_overwrite_alias() -> None:
+    """An alias belongs to its ordinary field, not generated overwrite paths."""
+
+    @dataclass
+    class Child:
+        """Nested input with one canonical alias."""
+
+        value: int = field(default=1, metadata={"aliases": ("-v",)})
+        sibling: int = 2
+
+    @dataclass
+    class Root:
+        """Root exposing generated ordinary and overwrite paths."""
+
+        child: Child = field(default_factory=Child)
+
+    parser = create_parsley(Root)
+    assert parser.parse_arguments(argv=["-v", "3"]).child == Child(3, 2)
+    assert parser.parse_arguments(argv=["--child_overwrite.value", "4"]).child == Child(
+        4, 2
+    )
+
+
+@pytest.mark.parametrize(
+    "other_provider", ["same_parser", "inactive_child", "defaults"]
+)
+def test_shared_destination_preserves_legacy_none_omission(
+    other_provider: str,
+) -> None:
+    """A suppressed action cannot make a different action's None default explicit."""
+    cli = argparse.ArgumentParser()
+    cli.add_argument("--label", default=None)
+    if other_provider == "same_parser":
+        cli.add_argument("--other-label", dest="label", default=argparse.SUPPRESS)
+    elif other_provider == "inactive_child":
+        child = cli.add_subparsers().add_parser("child")
+        child.add_argument("--label", default=argparse.SUPPRESS)
+    else:
+        cli.set_defaults(label=None)
+    parser = Parsley(cli, Launch)
+    assert parser.parse_arguments(argv=[]).label == "default"
+    assert parser.parse_arguments(argv=["--label", "value"]).label == "value"
+    with pytest.raises(PresenceTrackingError):
+        parser.parse_result(argv=[])

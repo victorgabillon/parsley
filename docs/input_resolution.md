@@ -1,7 +1,7 @@
 # Input presence and resolution
 
-These additions are unreleased. They do not change installed consumers or their
-scientific configurations. Ordinary Python dataclasses remain the schema.
+Introduced in Parsley 0.4.0. Upgrading a development dependency does not migrate
+installed scientific consumers or their configurations. Ordinary Python dataclasses remain the schema.
 
 ## Inspect a parse
 
@@ -126,7 +126,10 @@ parser. Do not have a permissive parser consume another subcommand's options.
 growth recap's invocation-time environment fallback. Such defaults can override
 YAML just as before; they are not reliable supplied-field evidence. Its legacy
 `None`-default actions still cannot distinguish omission from explicit null.
-Suppressed-default or required actions preserve explicit null through either API.
+Suppressed-default or required actions preserve explicit null through either API
+when no other action/default provider shares that destination. Ambiguous shared
+destinations retain legacy omission behavior; suppress defaults consistently to
+use the presence contract.
 
 For generated options, description and aliases can live on the field:
 
@@ -146,6 +149,8 @@ class Recap:
 
 The original `--work_dir` spelling remains accepted. Alias spellings are literal
 and must be unique; nested reusable types should avoid conflicting global aliases.
+Aliases apply to the ordinary field path; generated `_overwrite` paths keep their
+long option without copying the alias.
 Generated boolean options still take explicit true/false/1/0 values. Use ordinary
 argparse actions for switches and complex collection CLI syntax.
 

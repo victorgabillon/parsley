@@ -45,19 +45,28 @@ class PresenceTrackingError(ValueError):
 
 
 def explicit_cli_destinations(parser: argparse.ArgumentParser) -> set[str]:
-    """Find destinations whose presence is unambiguous without parser mutation."""
+    """Find destinations with no possible implicit argparse value provider."""
     destinations: set[str] = set()
-    # argparse exposes no public action iterator. Keep this compatibility seam
-    # here; parsing, conversions, response files and errors stay with argparse.
-    for action in parser._actions:  # pylint: disable=protected-access
-        if action.dest != argparse.SUPPRESS and (
-            action.default == argparse.SUPPRESS or action.required
-        ):
-            destinations.add(action.dest)
-        if isinstance(action, argparse._SubParsersAction):  # pylint: disable=protected-access
-            for child in action.choices.values():
-                destinations.update(explicit_cli_destinations(child))
-    return destinations
+    implicit: set[str] = set()
+
+    def visit(current: argparse.ArgumentParser) -> None:
+        # argparse exposes no public action iterator. Keep this compatibility
+        # seam here; parsing/conversion/response files remain argparse-owned.
+        implicit.update(current._defaults)  # pylint: disable=protected-access
+        for action in current._actions:  # pylint: disable=protected-access
+            if action.dest != argparse.SUPPRESS:
+                if action.default == argparse.SUPPRESS or action.required:
+                    destinations.add(action.dest)
+                else:
+                    implicit.add(action.dest)
+            if isinstance(action, argparse._SubParsersAction):  # pylint: disable=protected-access
+                for child in action.choices.values():
+                    visit(child)
+
+    visit(parser)
+    # A shared destination or inactive subparser must not turn a different
+    # action's legacy None default into explicit input.
+    return destinations - implicit
 
 
 def require_cli_presence(parser: argparse.ArgumentParser) -> None:
