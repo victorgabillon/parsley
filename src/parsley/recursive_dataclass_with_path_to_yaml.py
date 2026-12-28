@@ -161,7 +161,15 @@ def resolve_package_path(path: str | Path, package_root: str | None = None) -> s
 def sparse_values(value: Any) -> Any:
     """Extract one sparse input layer without erasing schema-atomic objects."""
     if is_dataclass(value) and not isinstance(value, type):
-        value = {f.name: getattr(value, f.name, notfilled) for f in fields(value)}
+        instance = value
+        value = {f.name: getattr(instance, f.name, notfilled) for f in fields(instance)}
+        # Legacy object callers could attach the two documented virtual inputs
+        # without declaring them as dataclass fields. Keep only these names.
+        for item in fields(instance):
+            for suffix in ("_path_to_yaml_file", "_overwrite"):
+                name = item.name + suffix
+                if hasattr(instance, name):
+                    value[name] = getattr(instance, name)
     if isinstance(value, Mapping):
         return {key: item for key, item in value.items() if not is_notfilled(item)}
     return value
