@@ -369,38 +369,21 @@ def resolve_yaml_file_to_base_dataclass[T: IsDataclass](
         Exception: If the YAML file cannot be read.
 
     """
-    indent: str = " " * level_of_recursion * 2
+    del level_of_recursion
+    resolved = resolve_yaml_file_to_dict_allow_notfilled(
+        yaml_path,
+        base_cls,
+        raise_error_with_nones,
+        package_name,
+        strict_keys=strict_keys,
+    )
     try:
-        yaml_path_resolved = resolve_package_path(
-            path=yaml_path, package_root=package_name
-        )
-    except ValueError:
-        parsley_logger.debug(
-            "%s%s: Could not resolve package path: %s",
-            indent,
-            level_of_recursion,
-            yaml_path,
-        )
-        raise
-    try:
-        with open(yaml_path_resolved, encoding="utf-8") as f:
-            yaml_data = yaml.safe_load(f)
-    except yaml.YAMLError as exc:
-        raise ConfigFileProcessingError(yaml_path, base_cls) from exc
-    except OSError as exc:
-        parsley_logger.debug(
-            "%s%s: Could not read file: %s", indent, level_of_recursion, yaml_path
-        )
-        raise YamlFileReadError(yaml_path) from exc
-
-    try:
-        return resolve_dict_to_base_dataclass(
-            dicto=yaml_data,
-            base_cls=base_cls,
-            raise_error_with_nones=raise_error_with_nones,
-            package_name=package_name,
-            strict_keys=strict_keys,
-            level_of_recursion=level_of_recursion,
+        return build_configuration(
+            base_cls,
+            resolved,
+            lambda data, schema: resolve_extended_dict_to_dict_allow_notfilled(
+                data, schema, False, package_name, strict_keys=strict_keys
+            ),
         )
     except Exception as exc:
         exc.add_note(f"While resolving YAML file {yaml_path!r}.")
