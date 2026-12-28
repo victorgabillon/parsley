@@ -29,6 +29,7 @@ include_patterns = [
     "docs/concepts.md",
     "docs/input_resolution.md",
     "docs/parsley_direction.md",
+    "docs/release_040.md",
     "docs/api.rst",
     "docs/ecosystem.md",
     "docs/history.md",

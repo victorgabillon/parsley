@@ -3,6 +3,9 @@
 Review baseline: Parsley `b3bbc838` and Chipiron `38428d7e`, 28 December 2026.
 The changes described here are local development, not a new package release.
 
+The [P2 release proposal](release_040.md) adds real consumer findings and the
+publication/adoption sequence.
+
 ## Recommendation
 
 Keep Parsley as a small typed composition library over argparse, PyYAML and
@@ -154,18 +157,23 @@ prove this distinction; it does not change or resume an experiment.
 
 ## P2–P5 priorities
 
-1. **P2: minimal Chipiron adoption package.** After a separately reviewed release
-   and dependency identity update, first freeze growth's input DTO and remove its
-   logging workaround. Next adopt mapping overrides at one GUI builder, keeping
-   selected presets intact. Then migrate one launcher option group to suppressed
-   defaults/result membership with real `experiment.args` and resume-refusal
-   tests. Preserve option spellings, environment fallback and fresh-operation
-   defaults. Leave training recap alone unless a typed-input consumer justifies it.
-2. **P3: typing and validation consolidation.** Use actual Anemone/Coral cases to
-   address typed collections containing dataclasses, recursive schemas, InitVar,
-   type aliases, ambiguous unions and strict coercion. Generated CLI collection
-   syntax is currently incomplete. Reduce schema variants only when the existing
-   constructor/factory contract remains proven; compare cattrs/dacite first.
+1. **P2: real consumer proof, locally implemented.** Growth freezes its input
+   DTO and uses local logging; GUI mapping overrides preserve selected presets and
+   final typed configuration. The owner accepted the intermediate GUI representation
+   change, including the legacy import path. The actual rollout group uses
+   `argparse.SUPPRESS` alone: a Parsley adapter was unnecessary. Production argument
+   files, fresh defaults and saved-recipe refusals are covered. Publication, exact
+   dependency identities and ordinary hosted qualification remain separate.
+2. **P3: simplify dynamic dataclass construction.** Make fewer intermediate
+   representations and less metaprogramming the central objective. Investigate
+   resolving most partial input as mappings against the original dataclass schema,
+   constructing final domain objects only after composition. Preserve explicit
+   omission/null/defaults, custom factories, constructor behavior, nested presets
+   and discriminators. Inventory remaining public partial-helper consumers and
+   give each a clean migration path before considering helper removal. Use actual
+   Anemone/Coral cases and the constructor corpus; typed collections, recursive
+   schemas, InitVar, aliases and ambiguous unions are discriminating cases,
+   not a reason to expand the public API preemptively.
 3. **P4: richer inspection when needed.** Record nested preset filenames/locations,
    duplicate YAML key errors, environment adapters and redaction-aware inspection.
    Decide whether exact source history is worth its retention/API cost. Keep
