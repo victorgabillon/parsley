@@ -26,9 +26,6 @@ Example usage:
 import argparse
 import logging
 
-from parsley.alternative_dataclasses import (
-    make_partial_dataclass_with_optional_paths,
-)
 from parsley.parser import Parsley
 from parsley.utils import IsDataclass, add_arguments_from_dataclass
 
@@ -63,17 +60,19 @@ def create_parsley[T: IsDataclass](
 
     # one can specify a path to a yaml file containing parameters
     # that can be turned into the class named args_class_name (with dacite)
-    parser.add_argument(
-        "--config_file_name",
-        type=str,
-        default=argparse.SUPPRESS,
-        help="path to a yaml file with arguments for the script",
-    )
+    if "config_file_name" not in args_dataclass_name.__dataclass_fields__:
+        parser.add_argument(
+            "--config_file_name",
+            type=str,
+            default=argparse.SUPPRESS,
+            help="path to a yaml file with arguments for the script",
+        )
 
     add_arguments_from_dataclass(
         parser=parser,
-        cls=make_partial_dataclass_with_optional_paths(cls=args_dataclass_name),
+        cls=args_dataclass_name,
         allow_cli_none=allow_cli_none,
+        include_overrides=True,
     )
 
     my_parser: Parsley[T] = Parsley(

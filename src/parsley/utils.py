@@ -13,7 +13,7 @@ from dataclasses import (
 )
 from enum import Enum
 from functools import cache, partial
-from types import UnionType
+from types import MappingProxyType, UnionType
 from typing import (
     Any,
     ClassVar,
@@ -442,16 +442,33 @@ def resolve_type(typ: Any) -> Any:
 
 
 # --- Helper to flatten dataclass fields ---
-def flatten_fields(cls: type[Any], prefix: str = "") -> dict[str, Field[Any]]:
-    """Flatten dataclass fields into dotted-name mappings."""
+def flatten_fields(
+    cls: type[Any], prefix: str = "", *, include_overrides: bool = False
+) -> dict[str, Field[Any]]:
+    """Read dotted fields and optional input paths directly from the user schema."""
     flat_fields: dict[str, Field[Any]] = {}
     hints = get_type_hints(cls)
     for f in fields(cls):
         field_type = hints[f.name]
         full_name = f"{prefix}{f.name}" if prefix else f.name
         if is_or_contains_dataclass(field_type):
+            nested: dict[str, Field[Any]] = {}
             for sub_type in extract_dataclass_types(field_type):
-                flat_fields.update(flatten_fields(sub_type, prefix=full_name + "."))
+                nested.update(
+                    flatten_fields(sub_type, include_overrides=include_overrides)
+                )
+            flat_fields.update(
+                (f"{full_name}.{name}", item) for name, item in nested.items()
+            )
+            if include_overrides:
+                path_field = copy(f)
+                path_field.type = str | None
+                path_field.metadata = MappingProxyType({})
+                flat_fields[full_name + "_path_to_yaml_file"] = path_field
+                flat_fields.update(
+                    (f"{full_name}_overwrite.{name}", item)
+                    for name, item in nested.items()
+                )
         else:
             resolved_field = copy(f)
             resolved_field.type = field_type
@@ -486,10 +503,14 @@ def _nullable_cli_value(value: str, converter: Any) -> Any:
 
 
 def add_arguments_from_dataclass(
-    parser: argparse.ArgumentParser, cls: type[Any], *, allow_cli_none: bool = False
+    parser: argparse.ArgumentParser,
+    cls: type[Any],
+    *,
+    allow_cli_none: bool = False,
+    include_overrides: bool = False,
 ) -> None:
     """Add argparse options based on dataclass fields."""
-    flat_fields = flatten_fields(cls)
+    flat_fields = flatten_fields(cls, include_overrides=include_overrides)
     for name, f in flat_fields.items():
         argument_type = resolve_type(f.type)
         converter = _parse_cli_bool if argument_type is bool else argument_type

@@ -4,20 +4,97 @@ from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import MISSING, Field, dataclass, fields, is_dataclass
 from enum import Enum
-from typing import Any, cast, get_type_hints
+from types import NoneType, UnionType
+from typing import Any, Literal, cast, get_args, get_origin, get_type_hints
 
 import dacite
 from dacite.exceptions import DaciteFieldError
 from dacite.types import is_instance
 
-from parsley.alternative_dataclasses import make_partial_dataclass_notfilled
-from parsley.sentinels import is_notfilled
+from parsley.sentinels import is_notfilled, notfilled
 from parsley.utils import (
     extract_union_types,
     is_or_contains_dataclass,
 )
 
 type DefaultResolver = Callable[[dict[str, Any], type[Any]], dict[str, Any]]
+type DataclassConverter = Callable[[Any, Mapping[str, Any]], Any]
+
+
+def convert_value(
+    field_type: Any,
+    value: Any,
+    dataclass_value: DataclassConverter,
+    *,
+    coerce: bool = True,
+) -> Any:
+    """Convert one annotation without constructing user dataclasses.
+
+    Sparse resolution and final planning supply their dataclass operation;
+    scalar, enum, union and collection conversion stays in this single path.
+    """
+    if isinstance(value, Mapping) and is_or_contains_dataclass(field_type):
+        return dataclass_value(field_type, value)
+    origin = get_origin(field_type)
+    arguments = get_args(field_type)
+    if origin is UnionType:
+        # Match existing typed arms and Enum casts before legacy scalar coercion.
+        # A later str arm must not hide an earlier enum/preset, while a nullable
+        # value must not become the text "None" through an earlier str arm.
+        for permit_coercion in (False, True) if coerce else (False,):
+            for alternative in arguments:
+                try:
+                    return convert_value(
+                        alternative, value, dataclass_value, coerce=permit_coercion
+                    )
+                except dacite.DaciteError:
+                    continue
+        raise dacite.UnionMatchError(field_type=field_type, value=value)
+    if field_type is Any or is_instance(value, field_type):
+        return value
+    if origin is Literal:
+        for literal in arguments:
+            if getattr(literal, "value", literal) == value:
+                return literal
+    if isinstance(field_type, type) and issubclass(field_type, Enum):
+        try:
+            return field_type(value)
+        except ValueError, TypeError:
+            pass
+    elif origin in (list, tuple, set, frozenset) and isinstance(
+        value, (list, tuple, set, frozenset)
+    ):
+        if origin is tuple and len(arguments) > 1 and arguments[-1] is not Ellipsis:
+            if len(value) != len(arguments):
+                raise dacite.WrongTypeError(field_type=field_type, value=value)
+            return tuple(
+                convert_value(tp, item, dataclass_value, coerce=coerce)
+                for tp, item in zip(arguments, value, strict=True)
+            )
+        item_type = arguments[0] if arguments else Any
+        return origin(
+            convert_value(item_type, item, dataclass_value, coerce=coerce)
+            for item in value
+        )
+    elif origin is dict and isinstance(value, Mapping):
+        key_type, item_type = arguments if arguments else (Any, Any)
+        return {
+            convert_value(key_type, key, dataclass_value, coerce=coerce): convert_value(
+                item_type, item, dataclass_value
+            )
+            for key, item in value.items()
+        }
+    elif (
+        coerce
+        and isinstance(field_type, type)
+        and field_type is not NoneType
+        and not is_dataclass(field_type)
+    ):
+        try:
+            return field_type(value)
+        except ValueError, TypeError:
+            pass
+    raise dacite.WrongTypeError(field_type=field_type, value=value)
 
 
 class UnresolvedDefaultError(ValueError):
@@ -84,11 +161,11 @@ class _Plan:
 
     schema: type[Any]
     values: dict[str, Any]
+    hints: dict[str, Any]
 
     def build(self, resolve: DefaultResolver) -> Any:
         """Construct each selected user object once, after composing its values."""
         values = {}
-        hints = get_type_hints(self.schema)
         for name, value in self.values.items():
             try:
                 values[name] = (
@@ -96,9 +173,9 @@ class _Plan:
                     if isinstance(value, _Plan | _Default)
                     else deepcopy(value)
                 )
-                if not is_instance(values[name], hints[name]):
+                if not is_instance(values[name], self.hints[name]):
                     raise dacite.WrongTypeError(
-                        field_type=hints[name], value=values[name]
+                        field_type=self.hints[name], value=values[name]
                     )
             except DaciteFieldError as exc:
                 exc.update_path(name)
@@ -131,19 +208,14 @@ def _plan_value(field_type: Any, value: Any) -> Any:
 
 
 def _plan(schema: type[Any], data: dict[str, Any]) -> _Plan:
-    """Validate provided values using method-free schemas and defer defaults."""
-    validated = dacite.from_dict(
-        data_class=make_partial_dataclass_notfilled(schema),
-        data=data,
-        config=dacite.Config(cast=[Enum]),
-    )
+    """Validate original field annotations and defer omitted defaults."""
     hints = get_type_hints(schema)
     values: dict[str, Any] = {}
     for f in fields(schema):
         if not f.init:
             continue
         field_type = hints[f.name]
-        value = getattr(validated, f.name)
+        value = data.get(f.name, notfilled)
         if is_notfilled(value):
             if f.default is not MISSING or f.default_factory is not MISSING:
                 values[f.name] = _Default(schema, f, field_type)
@@ -151,13 +223,11 @@ def _plan(schema: type[Any], data: dict[str, Any]) -> _Plan:
                 raise dacite.MissingValueError(f.name)
         else:
             try:
-                values[f.name] = _plan_value(field_type, data[f.name])
-                if not isinstance(values[f.name], _Plan):
-                    values[f.name] = value
+                values[f.name] = convert_value(field_type, value, _plan_value)
             except DaciteFieldError as exc:
                 exc.update_path(f.name)
                 raise
-    return _Plan(schema, values)
+    return _Plan(schema, values, hints)
 
 
 def build_configuration[T](

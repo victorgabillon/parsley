@@ -6,7 +6,8 @@ from dataclasses import dataclass, fields, is_dataclass
 from types import MappingProxyType
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
-from parsley.utils import extract_union_types
+from parsley.sentinels import is_notfilled
+from parsley.utils import extract_union_types, is_or_contains_dataclass
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,20 +100,18 @@ class UnknownConfigKeyError(ValueError):
         )
 
 
-def check_keys(data: Any, schema: Any, prefix: str = "") -> None:
-    """Check dataclass keys before permissive conversion can discard them.
+def schema_hints(schema: Any, data: Mapping[str, Any]) -> dict[str, Any]:
+    """Read original fields of union arms compatible with supplied discriminators."""
+    candidates = []
+    for candidate in extract_union_types(schema):
+        if is_dataclass(candidate):
+            annotations = get_type_hints(candidate)
+            candidates.append(
+                {item.name: annotations[item.name] for item in fields(candidate)}
+            )
 
-    Literal discriminators narrow the accepted keys. Otherwise union fields
-    accept keys declared by any arm; construction owns type/arm validation.
-    """
-    if not isinstance(data, Mapping):
-        return
-    candidates = [tp for tp in extract_union_types(schema) if is_dataclass(tp)]
-    if not candidates:
-        return
-
-    def compatible(candidate: Any) -> bool:
-        for name, hint in get_type_hints(candidate).items():
+    def compatible(hints: dict[str, Any]) -> bool:
+        for name, hint in hints.items():
             literals = [
                 getattr(value, "value", value)
                 for arm in extract_union_types(hint)
@@ -121,6 +120,7 @@ def check_keys(data: Any, schema: Any, prefix: str = "") -> None:
             ]
             if (
                 name in data
+                and not is_notfilled(data[name])
                 and literals
                 and getattr(data[name], "value", data[name]) not in literals
             ):
@@ -132,8 +132,34 @@ def check_keys(data: Any, schema: Any, prefix: str = "") -> None:
     ] or candidates
     hints: dict[str, Any] = {}
     for candidate in candidates:
-        for name, hint in get_type_hints(candidate).items():
+        for name, hint in candidate.items():
             hints[name] = hints[name] | hint if name in hints else hint
+    return hints
+
+
+def check_keys(data: Any, schema: Any, prefix: str = "") -> None:
+    """Check real and virtual input keys before permissive resolution drops them.
+
+    Literal discriminators narrow the accepted keys. Otherwise union fields
+    accept keys declared by any arm; construction owns type/arm validation.
+    """
+    if is_dataclass(data) and not isinstance(data, type):
+        data = {item.name: getattr(data, item.name) for item in fields(data)}
+    if not isinstance(data, Mapping) or not any(
+        is_dataclass(candidate) for candidate in extract_union_types(schema)
+    ):
+        return
+    hints = schema_hints(schema, data)
+    # Original schemas describe real fields once. Paths and selective overrides
+    # are accepted input spellings, not another generated dataclass hierarchy.
+    # Existing generated schemas already declare these keys explicitly.
+    for name, hint in tuple(hints.items()):
+        is_overwrite = (
+            name.endswith("_overwrite") and name.removesuffix("_overwrite") in hints
+        )
+        if is_or_contains_dataclass(hint) and not is_overwrite:
+            hints.setdefault(f"{name}_path_to_yaml_file", str | None)
+            hints.setdefault(f"{name}_overwrite", hint)
     for name, value in data.items():
         path = f"{prefix}.{name}" if prefix else str(name)
         if name not in hints:
