@@ -3,10 +3,14 @@
 Introduced in Parsley 0.4.0. Upgrading a development dependency does not migrate
 installed scientific consumers or their configurations. Ordinary Python dataclasses remain the schema.
 
-The local, unpublished [P3 implementation review](mapping_resolution_p3.md)
-describes resolving sparse mappings directly against that schema. It also records
-the intentional low-level dictionary representation and late-discriminator changes;
-they are not part of the published 0.4.0 wheel.
+Parsley 0.5.0 resolves ordinary mapping inputs against the original schema without
+generating partial dataclasses. See the [P3/P4/P5 review](mapping_resolution_p3.md)
+for measurements and [0.5.0 compatibility notes](release_050.md) for intentional
+low-level representation changes. Public partial helpers remain supported.
+
+The [inspection guide](configuration_inspection.md) describes optional
+`parse_result(inspect=True)`, redacted `explain()` / `as_dict()` views and nested
+input history. Ordinary parsing collects no history.
 
 ## Inspect a parse
 

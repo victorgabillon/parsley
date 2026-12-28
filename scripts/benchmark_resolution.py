@@ -80,7 +80,7 @@ def _fixture(profile: str) -> tuple[type[Any], dict[str, Any], str | None]:
     )
 
 
-def measure(profile: str, repetitions: int) -> dict[str, Any]:
+def measure(profile: str, repetitions: int, inspect: bool = False) -> dict[str, Any]:
     """Count generated classes and time operations after consumer imports."""
     schema, inputs, package = _fixture(profile)
     generated = 0
@@ -96,6 +96,12 @@ def measure(profile: str, repetitions: int) -> dict[str, Any]:
         """Construct the same parser without application log output."""
         return create_parsley(schema, verbosity=logging.WARNING, package_name=package)
 
+    def parse(parser: Any) -> Any:
+        """Use the same resolution path, optionally retaining inspection history."""
+        if inspect:
+            return parser.parse_result(**inputs, inspect=True).configuration
+        return parser.parse_arguments(**inputs)
+
     with (
         patch("dataclasses.make_dataclass", counted),
         patch("parsley.alternative_dataclasses.make_dataclass", counted),
@@ -106,7 +112,7 @@ def measure(profile: str, repetitions: int) -> dict[str, Any]:
         cold_setup = time.perf_counter() - start
         setup_classes = generated
         start = time.perf_counter()
-        result = parser.parse_arguments(**inputs)
+        result = parse(parser)
         cold_parse = time.perf_counter() - start
         parse_classes = generated - setup_classes
         expected = dataclasses.asdict(result)
@@ -117,7 +123,7 @@ def measure(profile: str, repetitions: int) -> dict[str, Any]:
             make()
             times["setup"].append(time.perf_counter() - start)
             start = time.perf_counter()
-            actual = parser.parse_arguments(**inputs)
+            actual = parse(parser)
             times["parse"].append(time.perf_counter() - start)
             assert dataclasses.asdict(actual) == expected
         repeated_classes = generated - before
@@ -126,6 +132,7 @@ def measure(profile: str, repetitions: int) -> dict[str, Any]:
         legacy_classes = generated - before_legacy
     return {
         "profile": profile,
+        "inspection": inspect,
         "source": parsley.__file__,
         "repetitions": repetitions,
         "cold_setup_ms": cold_setup * 1000,
@@ -147,11 +154,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", choices=("minimal", "chipiron"))
     parser.add_argument("--repetitions", type=int, default=7)
+    parser.add_argument(
+        "--inspect", action="store_true", help="measure opt-in inspection"
+    )
     args = parser.parse_args()
     if args.repetitions < 1:
         parser.error("--repetitions must be positive")
     logging.disable(logging.CRITICAL)
-    print(json.dumps(measure(args.profile, args.repetitions), indent=2))
+    print(json.dumps(measure(args.profile, args.repetitions, args.inspect), indent=2))
 
 
 if __name__ == "__main__":

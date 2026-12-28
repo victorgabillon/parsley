@@ -2,20 +2,33 @@
 
 import argparse
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass
 from types import MappingProxyType
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
 from parsley.sentinels import is_notfilled
-from parsley.utils import extract_union_types, is_or_contains_dataclass
+from parsley.utils import (
+    extract_union_types,
+    is_or_contains_dataclass,
+    merge_nested_dicts,
+)
 
 
 @dataclass(frozen=True, slots=True)
 class Source:
     """The input layer responsible for a value, optionally naming its root file."""
 
-    kind: Literal["default", "yaml", "cli", "extra"]
+    kind: Literal["default", "yaml", "preset", "cli", "extra", "derived", "mixed"]
     location: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Contribution:
+    """One sanitized input snapshot, with the sources that selected it."""
+
+    source: Source
+    value: Any
+    via: tuple[Source, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,10 +40,24 @@ class ParseResult[T]:
     location identifies the top-level YAML file, not a nested include or line.
     """
 
-    configuration: T
+    configuration: T = field(repr=False)
     provided: frozenset[str]
     sources: Mapping[str, Source]
     remaining: tuple[str, ...] = ()
+    history: Mapping[str, tuple[Contribution, ...]] | None = None
+    _redact: tuple[str, ...] = field(default=(), repr=False)
+
+    def as_dict(self, *, redact: Sequence[str] = ()) -> dict[str, Any]:
+        """Return a redacted inspection view; the raw configuration stays separate."""
+        from parsley.inspection import inspection_dict  # pylint: disable=import-outside-toplevel,cyclic-import
+
+        return inspection_dict(self, (*self._redact, *redact))
+
+    def explain(self, *, redact: Sequence[str] = ()) -> str:
+        """Describe final values and optional input history without raw repr calls."""
+        from parsley.inspection import explain  # pylint: disable=import-outside-toplevel,cyclic-import
+
+        return explain(self.as_dict(redact=redact))
 
 
 class PresenceTrackingError(ValueError):
@@ -176,20 +203,48 @@ def _paths(data: Any, prefix: str = "") -> set[str]:
     return paths
 
 
+def source_tree(data: Mapping[str, Any], source: Source) -> dict[str, Any]:
+    """Mirror only merge structure so source attribution uses the real grouping."""
+    return {
+        key: source_tree(value, source) if isinstance(value, dict) else source
+        for key, value in data.items()
+    }
+
+
+def composed_sources(
+    layers: Sequence[tuple[Mapping[str, Any], Source]],
+) -> dict[str, Any]:
+    """Preserve YAML + (CLI + extra), including scalar-to-mapping replacement."""
+    trees = [source_tree(data, source) for data, source in layers]
+    if len(trees) == 3:
+        return merge_nested_dicts(trees[0], merge_nested_dicts(trees[1], trees[2]))
+    result: dict[str, Any] = {}
+    for tree in trees:
+        result = merge_nested_dicts(result, tree)
+    return result
+
+
 def input_source(
-    layers: Sequence[tuple[Mapping[str, Any], Source]], path: str
+    layers: Sequence[tuple[Mapping[str, Any], Source]],
+    path: str,
+    composed: Mapping[str, Any] | None = None,
 ) -> Source:
-    """Find the winning supplied field for a construction diagnostic."""
+    """Find the winning input using the parser's actual merge grouping."""
+    value: Any = composed_sources(layers) if composed is None else composed
+    for part in path.split("."):
+        if not isinstance(value, Mapping) or part not in value:
+            return Source("default")
+        value = value[part]
+    if isinstance(value, Source):
+        return value
+    # An empty dictionary still carries explicit presence, although it has no
+    # leaf in the structural source map.
     for data, source in layers[::-1]:
-        value: Any = data
+        item: Any = data
         for part in path.split("."):
-            if not isinstance(value, Mapping):
-                # A higher layer replaced this branch; older descendants no
-                # longer describe its inputs, even if a hook adds fields later.
-                return Source("default")
-            if part not in value:
+            if not isinstance(item, Mapping) or part not in item:
                 break
-            value = value[part]
+            item = item[part]
         else:
             return source
     return Source("default")
@@ -203,6 +258,7 @@ def resolution_result[T](
 ) -> ParseResult[T]:
     """Inspect already-composed input paths without merging the inputs again."""
     sources: dict[str, Source] = {}
+    composed = composed_sources(layers)
 
     def leaves(value: Any, prefix: str = "") -> None:
         if is_dataclass(value) and not isinstance(value, type):
@@ -214,7 +270,7 @@ def resolution_result[T](
             for key, item in value.items():
                 leaves(item, f"{prefix}.{key}")
         else:
-            sources[prefix] = input_source(layers, prefix)
+            sources[prefix] = input_source(layers, prefix, composed)
 
     leaves(configuration)
     return ParseResult(

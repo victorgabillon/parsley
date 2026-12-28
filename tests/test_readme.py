@@ -23,12 +23,10 @@ def test_base() -> None:
     """Test the base configuration parsing."""
     parser = create_parsley(Config)
 
-    extended_config = make_partial_dataclass_with_optional_paths(Config)
-
     # Parse arguments
     config = parser.parse_arguments_with_command_line_args(
         config_file_path="tests/yaml_files/config.yaml",
-        extra_args=extended_config(y="from_extra"),
+        extra_args={"y": "from_extra"},
         args_command_line={"x": 42},
     )
 

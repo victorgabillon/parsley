@@ -17,7 +17,7 @@ from parsley.utils import (
     is_or_contains_dataclass,
 )
 
-type DefaultResolver = Callable[[dict[str, Any], type[Any]], dict[str, Any]]
+type DefaultResolver = Callable[[dict[str, Any], type[Any], str], dict[str, Any]]
 type DataclassConverter = Callable[[Any, Mapping[str, Any]], Any]
 
 
@@ -133,12 +133,12 @@ class _Default:
     field: Field[Any]
     field_type: Any
 
-    def build(self, resolve: DefaultResolver) -> Any:
+    def build(self, resolve: DefaultResolver, path: str = "") -> Any:
         """Evaluate a needed factory once, retaining already constructed results."""
         factory = self.field.default_factory
         if factory is not MISSING:
             if isinstance(factory, type) and is_dataclass(factory):
-                return _plan(factory, {}).build(resolve)
+                return _plan(factory, {}).build(resolve, path)
             value = factory()
         else:
             value = self.field.default
@@ -149,9 +149,13 @@ class _Default:
             return deepcopy(value)
 
         if hasattr(value, "get_yaml_file_path"):
-            resolved = resolve({self.field.name: value}, self.schema)[self.field.name]
+            resolved = resolve(
+                {self.field.name: value}, self.schema, path.rpartition(".")[0]
+            )[self.field.name]
             planned = _plan_value(self.field_type, resolved)
-            return planned.build(resolve) if isinstance(planned, _Plan) else planned
+            return (
+                planned.build(resolve, path) if isinstance(planned, _Plan) else planned
+            )
         return deepcopy(value)
 
 
@@ -163,13 +167,13 @@ class _Plan:
     values: dict[str, Any]
     hints: dict[str, Any]
 
-    def build(self, resolve: DefaultResolver) -> Any:
+    def build(self, resolve: DefaultResolver, path: str = "") -> Any:
         """Construct each selected user object once, after composing its values."""
         values = {}
         for name, value in self.values.items():
             try:
                 values[name] = (
-                    value.build(resolve)
+                    value.build(resolve, f"{path}.{name}".lstrip("."))
                     if isinstance(value, _Plan | _Default)
                     else deepcopy(value)
                 )
