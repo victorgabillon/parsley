@@ -12,7 +12,39 @@ from parsley.alternative_dataclasses import (
     make_partial_dataclass_notfilled,
 )
 from parsley.sentinels import notfilled
-from parsley.utils import extract_dataclass_types
+from parsley.utils import extend_with_config, extract_dataclass_types
+
+
+def test_control_schema_reuse_preserves_metadata_without_running_hooks() -> None:
+    """Repeated parsing keeps a stable schema and constructs only final values."""
+    calls: list[str] = []
+
+    def default_label() -> str:
+        calls.append("factory")
+        return "default"
+
+    @dataclass(frozen=True, slots=True, kw_only=True)
+    class Inputs:
+        """A required named value plus a lazy default, with field help."""
+
+        label: str = field(default_factory=default_label)
+        count: int = field(
+            metadata={"description": "Number of samples", "aliases": ("-n",)}
+        )
+
+        def __post_init__(self) -> None:
+            calls.append("hook")
+
+    schema = extend_with_config(Inputs)
+    assert dict(fields(schema)[1].metadata) == dict(fields(Inputs)[1].metadata)
+    assert calls == []
+    parser = create_parsley(Inputs)
+    for _ in range(3):
+        result = parser.parse_result(argv=["-n", "0"], extra_args={"label": "supplied"})
+        assert result.configuration.count == 0
+        assert result.configuration.label == "supplied"
+        assert extend_with_config(Inputs) is schema
+    assert calls == ["hook"] * 3
 
 
 @pytest.mark.parametrize("none_first", [True, False])

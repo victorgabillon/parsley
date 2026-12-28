@@ -3,6 +3,9 @@
 Provides helpers for optional path fields and overwrite-aware dataclass variants.
 """
 
+# These field specs are passed to make_dataclass below, not used as class defaults.
+# pylint: disable=invalid-field-call
+
 from collections.abc import Callable
 from dataclasses import MISSING, field, fields, is_dataclass, make_dataclass
 from types import UnionType
@@ -103,7 +106,13 @@ def make_dataclass_with_optional_paths_and_overwrite(
 
         if is_or_contains_dataclass(original_type):
             if all(f.name != existing[0] for existing in optional_fields):
-                optional_fields.append((f.name, transformed_type | None, None))
+                optional_fields.append(
+                    (
+                        f.name,
+                        transformed_type | None,
+                        field(default=None, metadata=f.metadata),
+                    )
+                )
                 optional_fields.append(
                     (f"{f.name}_path_to_yaml_file", str | None, None)
                 )
@@ -113,7 +122,13 @@ def make_dataclass_with_optional_paths_and_overwrite(
         else:
             if f.default is not MISSING:
                 if all(f.name != existing[0] for existing in optional_fields):
-                    optional_fields.append((f.name, transformed_type, f.default))
+                    optional_fields.append(
+                        (
+                            f.name,
+                            transformed_type,
+                            field(default=f.default, metadata=f.metadata),
+                        )
+                    )
             elif f.default_factory is not MISSING:
                 if all(f.name != existing[0] for existing in optional_fields):
                     optional_fields.append(
@@ -121,12 +136,16 @@ def make_dataclass_with_optional_paths_and_overwrite(
                             f.name,
                             transformed_type,
                             # pylint: disable=invalid-field-call
-                            field(default_factory=f.default_factory),
+                            field(
+                                default_factory=f.default_factory, metadata=f.metadata
+                            ),
                         )
                     )
             else:
                 if all(f.name != existing[0] for existing in required_fields):
-                    required_fields.append((f.name, transformed_type))
+                    required_fields.append(
+                        (f.name, transformed_type, field(metadata=f.metadata))
+                    )
 
     new_cls_name = cls.__name__ + "_WithOptionalPath"
     new_cls = make_dataclass(
@@ -183,7 +202,9 @@ def make_partial_dataclass(cls: type[Any]) -> type[Any]:
         transformed_type = transform_type_for_partial(field_type)
 
         # Force all fields to default to None
-        partial_fields.append((f.name, transformed_type, None))
+        partial_fields.append(
+            (f.name, transformed_type, field(default=None, metadata=f.metadata))
+        )
 
     new_cls_name = f"Partial{cls.__name__}"
     partial_cls = make_dataclass(
@@ -241,7 +262,9 @@ def make_partial_dataclass_notfilled(cls: type[Any]) -> type[Any]:
         transformed_type = transform_type_for_notfilled(field_type)
 
         # Default to `notfilled`
-        partial_fields.append((f.name, transformed_type, notfilled))
+        partial_fields.append(
+            (f.name, transformed_type, field(default=notfilled, metadata=f.metadata))
+        )
 
     new_cls_name = f"Partial{cls.__name__}_NotFilled"
     partial_cls = make_dataclass(

@@ -12,6 +12,7 @@ from dataclasses import (
     make_dataclass,
 )
 from enum import Enum
+from functools import cache, partial
 from types import UnionType
 from typing import (
     Any,
@@ -76,7 +77,17 @@ def unflatten(dictionary: dict[Any, Any]) -> dict[Any, Any]:
         for part in parts[:-1]:
             if part not in d:
                 d[part] = {}
+            if not isinstance(d[part], dict):
+                message = f"Conflicting configuration paths at {key!r}."
+                raise TypeError(message)
             d = d[part]
+        if (
+            parts[-1] in d
+            and isinstance(d[parts[-1]], dict)
+            and not isinstance(value, dict)
+        ):
+            message = f"Conflicting configuration paths at {key!r}."
+            raise TypeError(message)
         d[parts[-1]] = value
     return result_dict
 
@@ -469,62 +480,57 @@ def _parse_cli_bool(value: str) -> bool:
 
 
 # --- Add argparse arguments from flat fields ---
+def _nullable_cli_value(value: str, converter: Any) -> Any:
+    """Handle an explicitly enabled null spelling before ordinary conversion."""
+    return None if value.lower() in ("none", "null") else converter(value)
+
+
 def add_arguments_from_dataclass(
-    parser: argparse.ArgumentParser, cls: type[Any]
+    parser: argparse.ArgumentParser, cls: type[Any], *, allow_cli_none: bool = False
 ) -> None:
     """Add argparse options based on dataclass fields."""
     flat_fields = flatten_fields(cls)
     for name, f in flat_fields.items():
         argument_type = resolve_type(f.type)
+        converter = _parse_cli_bool if argument_type is bool else argument_type
+        if allow_cli_none and is_optional_type(f.type):
+            converter = partial(_nullable_cli_value, converter=converter)
+        # Generated overwrite paths keep their long option, not the original
+        # field's aliases; copying them would register each nested alias twice.
+        aliases = (
+            ()
+            if any(part.endswith("_overwrite") for part in name.split("."))
+            else f.metadata.get("aliases", ())
+        )
         parser.add_argument(
             f"--{name}",
-            type=_parse_cli_bool if argument_type is bool else argument_type,
-            default=None,
+            *aliases,
+            dest=name,
+            type=converter,
+            default=argparse.SUPPRESS,
             help=(f.metadata.get("description", "to be written in dataclass metadata")),
         )
 
 
-type FieldTuple = (
-    tuple[str, Any] | tuple[str, Any, Any]  # (name, type)  # (name, type, field spec)
-)
-
-
+@cache
 def extend_with_config(cls: type[Any]) -> type[Any]:
-    """Return a dataclass that adds a config_file_name field to the original."""
-    # Extract existing fields
-    original_fields: list[FieldTuple] = []
+    """Reuse a method-free input schema without invoking user hooks or factories."""
     hints = get_type_hints(cls)
-
-    for f in fields(cls):
-        if f.default is not MISSING or f.default_factory is not MISSING:
-            original_fields.append(
-                (
-                    f.name,
-                    hints[f.name],
-                    (
-                        field(default=f.default)  # pylint: disable=invalid-field-call
-                        if f.default is not MISSING
-                        else field(default_factory=f.default_factory)  # pylint: disable=invalid-field-call
-                    ),
-                )
-            )
-        else:
-            original_fields.append((f.name, hints[f.name]))  # non-default
-
-    # Add the new one
-    non_default_fields = [f for f in original_fields if len(f) == 2]
-    default_fields = [f for f in original_fields if len(f) == 3]
-    extended_fields = (
-        non_default_fields
-        + default_fields
-        + [("config_file_name", str | None, field(default=None))]  # pylint: disable=invalid-field-call
-    )
-
-    # Create a new dataclass dynamically
-
+    specifications = [
+        (
+            f.name,
+            hints[f.name],
+            field(  # pylint: disable=invalid-field-call
+                default=f.default,
+                default_factory=f.default_factory,
+                metadata=f.metadata,
+                kw_only=f.kw_only,
+                init=f.init,
+            ),
+        )
+        for f in fields(cls)
+    ]
+    specifications.append(("config_file_name", str | None, field(default=None)))  # pylint: disable=invalid-field-call
     return make_dataclass(
-        cls.__name__ + "WithConfig",
-        extended_fields,
-        bases=(cls,),
-        module=cls.__module__,
+        cls.__name__ + "WithConfig", specifications, module=cls.__module__
     )

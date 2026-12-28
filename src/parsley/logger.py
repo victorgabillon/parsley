@@ -3,16 +3,7 @@
 import logging
 
 _parsley_logger: logging.Logger = logging.getLogger("parsley_app")
-_parsley_logger.setLevel(logging.INFO)
-
-if not _parsley_logger.handlers:
-    stream_handler = logging.StreamHandler()
-    stream_handler.setLevel(logging.INFO)
-    formatter = logging.Formatter("[%(levelname)s] %(message)s")
-    stream_handler.setFormatter(formatter)
-    _parsley_logger.addHandler(stream_handler)
-
-_parsley_logger.propagate = False
+_parsley_logger.addHandler(logging.NullHandler())
 
 
 def get_parsley_logger() -> logging.Logger:

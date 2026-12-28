@@ -15,6 +15,12 @@ behavior separately; a successful prose build does not replace those checks.
   Explicit argv, strict validation and remaining-argument composition.
   :source:`Source <src/parsley/parser.py>`.
 
+``Parsley.parse_result / ParseResult / Source``
+  Typed configuration, effective supplied paths and leaf source layers through
+  the same pipeline. See :doc:`input_resolution` for the suppressed-default
+  argparse contract and inspection limits.
+  :source:`Source <src/parsley/resolution.py>`.
+
 ``configuration construction``
   Compose before final dataclass construction; isolate caller inputs.
   :source:`Source <src/parsley/construction.py>`.

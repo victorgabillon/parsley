@@ -1,6 +1,5 @@
 """Resolve a YAML file to a dataclass object with optional paths and overwrite fields."""
 
-import logging
 import os
 from dataclasses import Field, fields, is_dataclass
 from enum import Enum
@@ -19,6 +18,7 @@ from parsley.alternative_dataclasses import (
 from parsley.construction import build_configuration
 from parsley.errors import ConfigFileProcessingError
 from parsley.logger import get_parsley_logger
+from parsley.resolution import UnknownConfigKeyError, check_keys
 from parsley.sentinels import is_notfilled, notfilled
 from parsley.utils import (
     FieldUnionParsingError,
@@ -42,11 +42,6 @@ _PARSE_EXCEPTIONS: tuple[type[Exception], ...] = (
 )
 
 parsley_logger = get_parsley_logger()
-
-
-parsley_logger.setLevel(logging.DEBUG)
-for h in parsley_logger.handlers:
-    h.setLevel(logging.DEBUG)
 
 
 class _HasYamlFilePath(Protocol):
@@ -193,6 +188,8 @@ def resolve_extended_dict_to_dict_allow_notfilled[T: IsDataclass](
     base_cls: type[T],
     raise_error_with_nones: bool = True,
     package_name: str | None = None,
+    *,
+    strict_keys: bool = False,
 ) -> dict[str, Any]:
     """Resolve a YAML file to a dataclass object.
 
@@ -201,6 +198,7 @@ def resolve_extended_dict_to_dict_allow_notfilled[T: IsDataclass](
         base_cls (Type[T]): The dataclass type to resolve to.
         raise_error_with_nones (bool): Whether to raise an error if None values are encountered.
         package_name (str | None): Optional package root name for resolving package paths.
+        strict_keys: Reject unknown keys, including in nested YAML references.
 
     Returns:
         dict[str, Any]: The resolved dictionary.
@@ -209,10 +207,15 @@ def resolve_extended_dict_to_dict_allow_notfilled[T: IsDataclass](
         Exception: If the YAML file cannot be read.
 
     """
-    if not dicto:
+    if dicto is None:
         return {}
+    if not isinstance(dicto, dict):
+        message = f"Expected a configuration mapping for {base_cls.__name__}, got {type(dicto).__name__}."
+        raise TypeError(message)
 
     extended_cls = make_partial_dataclass_with_optional_paths(base_cls)
+    if strict_keys:
+        check_keys(dicto, extended_cls)
 
     extended_obj = from_dict_with_union_handling(
         data_class=extended_cls, data=dicto, config=dacite.Config(cast=[Enum])
@@ -223,6 +226,7 @@ def resolve_extended_dict_to_dict_allow_notfilled[T: IsDataclass](
         base_cls=make_partial_dataclass_notfilled(base_cls),
         raise_error_with_notfilled=raise_error_with_nones,
         package_name=package_name,
+        strict_keys=strict_keys,
     )
 
     return resolved_data
@@ -234,6 +238,8 @@ def resolve_dict_to_base_dataclass[T: IsDataclass](
     raise_error_with_nones: bool = True,
     package_name: str | None = None,
     level_of_recursion: int = 0,
+    *,
+    strict_keys: bool = False,
 ) -> T:
     """Resolve a YAML file to a dataclass object.
 
@@ -242,6 +248,7 @@ def resolve_dict_to_base_dataclass[T: IsDataclass](
         base_cls (Type[T]): The dataclass type to resolve to.
         raise_error_with_nones (bool): Whether to raise an error if None values are encountered.
         package_name (str | None): Optional package root name for resolving package paths.
+        strict_keys: Reject unknown keys, including in nested YAML references.
         level_of_recursion (int): Current recursion depth for logging.
 
     Returns:
@@ -252,6 +259,8 @@ def resolve_dict_to_base_dataclass[T: IsDataclass](
 
     """
     extended_cls = make_partial_dataclass_with_optional_paths(base_cls)
+    if strict_keys:
+        check_keys(dicto, extended_cls)
 
     extended_obj = from_dict_with_union_handling(
         data_class=extended_cls, data=dicto, config=dacite.Config(cast=[Enum])
@@ -261,6 +270,7 @@ def resolve_dict_to_base_dataclass[T: IsDataclass](
         base_cls,
         raise_error_with_nones=raise_error_with_nones,
         package_name=package_name,
+        strict_keys=strict_keys,
         level_of_recursion=level_of_recursion,
     )
 
@@ -272,6 +282,8 @@ def resolve_yaml_file_to_dict_allow_notfilled[T: IsDataclass](
     base_cls: type[T],
     raise_error_with_nones: bool = True,
     package_name: str | None = None,
+    *,
+    strict_keys: bool = False,
 ) -> dict[str, Any]:
     """Resolve a YAML file to a dataclass object.
 
@@ -280,6 +292,7 @@ def resolve_yaml_file_to_dict_allow_notfilled[T: IsDataclass](
         base_cls (Type[T_Dataclass]): The dataclass type to resolve to.
         raise_error_with_nones (bool): Whether to raise an error if None values are encountered.
         package_name (str | None): Optional package root name for resolving package paths.
+        strict_keys: Reject unknown keys, including in nested YAML references.
 
     Returns:
         T_Dataclass: The resolved dataclass object.
@@ -297,12 +310,17 @@ def resolve_yaml_file_to_dict_allow_notfilled[T: IsDataclass](
     except OSError as exc:
         raise YamlFileReadError(yaml_path) from exc
 
-    return resolve_extended_dict_to_dict_allow_notfilled(
-        dicto=yaml_data,
-        base_cls=base_cls,
-        raise_error_with_nones=raise_error_with_nones,
-        package_name=package_name,
-    )
+    try:
+        return resolve_extended_dict_to_dict_allow_notfilled(
+            dicto=yaml_data,
+            base_cls=base_cls,
+            raise_error_with_nones=raise_error_with_nones,
+            package_name=package_name,
+            strict_keys=strict_keys,
+        )
+    except Exception as exc:
+        exc.add_note(f"While resolving YAML file {yaml_path!r}.")
+        raise
 
 
 def resolve_yaml_file_to_base_dataclass[T: IsDataclass](
@@ -311,6 +329,8 @@ def resolve_yaml_file_to_base_dataclass[T: IsDataclass](
     raise_error_with_nones: bool = True,
     package_name: str | None = None,
     level_of_recursion: int = 0,
+    *,
+    strict_keys: bool = False,
 ) -> T:
     """Resolve a YAML file to a dataclass object.
 
@@ -319,6 +339,7 @@ def resolve_yaml_file_to_base_dataclass[T: IsDataclass](
         base_cls (Type[T]): The dataclass type to resolve to.
         raise_error_with_nones (bool): Whether to raise an error if None values are encountered.
         package_name (str | None): Optional package root name for resolving package paths.
+        strict_keys: Reject unknown keys, including in nested YAML references.
         level_of_recursion (int): Current recursion depth for logging.
 
     Returns:
@@ -352,13 +373,18 @@ def resolve_yaml_file_to_base_dataclass[T: IsDataclass](
         )
         raise YamlFileReadError(yaml_path) from exc
 
-    return resolve_dict_to_base_dataclass(
-        dicto=yaml_data,
-        base_cls=base_cls,
-        raise_error_with_nones=raise_error_with_nones,
-        package_name=package_name,
-        level_of_recursion=level_of_recursion,
-    )
+    try:
+        return resolve_dict_to_base_dataclass(
+            dicto=yaml_data,
+            base_cls=base_cls,
+            raise_error_with_nones=raise_error_with_nones,
+            package_name=package_name,
+            strict_keys=strict_keys,
+            level_of_recursion=level_of_recursion,
+        )
+    except Exception as exc:
+        exc.add_note(f"While resolving YAML file {yaml_path!r}.")
+        raise
 
 
 def extract_dataclass_type(t: Any) -> type | None:
@@ -382,6 +408,8 @@ def resolve_extended_object_to_dict[T: IsDataclass](
     history_of_recursive_fields: list[str] | None = None,
     package_name: str | None = None,
     level_of_recursion: int = 0,
+    *,
+    strict_keys: bool = False,
 ) -> dict[str, Any]:
     """Resolve an extended object to a dictionary.
 
@@ -391,6 +419,7 @@ def resolve_extended_object_to_dict[T: IsDataclass](
         raise_error_with_notfilled (bool): Whether to raise an error if notfilled values are encountered.
         history_of_recursive_fields (list[str] | None): Field ancestry for recursion tracking.
         package_name (str | None): Optional package root name for resolving package paths.
+        strict_keys: Reject unknown keys, including in nested YAML references.
         level_of_recursion (int): Current recursion depth for logging.
 
     Returns:
@@ -409,6 +438,7 @@ def resolve_extended_object_to_dict[T: IsDataclass](
             field=field,
             history_of_recursive_fields=history_of_recursive_fields,
             package_name=package_name,
+            strict_keys=strict_keys,
             level_of_recursion=level_of_recursion,
         )
 
@@ -437,6 +467,7 @@ def _resolve_dataclass_from_path(
     path_val: Any,
     package_name: str | None,
     level_of_recursion: int,
+    strict_keys: bool = False,
 ) -> dict[str, Any] | None:
     """Case 1: resolve from '{field}_path_to_yaml_file'."""
     if is_notfilled(path_val):
@@ -457,6 +488,7 @@ def _resolve_dataclass_from_path(
         base_cls=resolve_type(base_field_type),
         raise_error_with_nones=False,
         package_name=package_name,
+        strict_keys=strict_keys,
     )
 
 
@@ -469,6 +501,7 @@ def _try_resolve_direct_dataclass_value(
     history_of_recursive_fields: list[str] | None,
     package_name: str | None,
     level_of_recursion: int,
+    strict_keys: bool = False,
 ) -> dict[str, Any] | None:
     """Case 2a: 'val' is a dataclass; try each union arm."""
     if is_notfilled(val):
@@ -480,6 +513,7 @@ def _try_resolve_direct_dataclass_value(
     dataclass_type_list = extract_union_types(base_field_type)
 
     resolved_val: dict[str, Any] | None = None
+    unknown_errors: list[UnknownConfigKeyError] = []
     for dataclass_type in dataclass_type_list:
         try:
             parsley_logger.debug(
@@ -499,6 +533,7 @@ def _try_resolve_direct_dataclass_value(
                 raise_error_with_notfilled=raise_error_with_notfilled,
                 history_of_recursive_fields=new_history,
                 package_name=package_name,
+                strict_keys=strict_keys,
                 level_of_recursion=level_of_recursion + 1,
             )
             resolved_val_temp = remove_notfilled_values(
@@ -521,6 +556,8 @@ def _try_resolve_direct_dataclass_value(
             )
         except ConfigFileProcessingError:
             raise
+        except UnknownConfigKeyError as exc:
+            unknown_errors.append(exc)
         except Exception:  # pylint: disable=broad-exception-caught
             parsley_logger.debug(
                 "%s%s: Fail       %s dataclass %s",
@@ -532,6 +569,8 @@ def _try_resolve_direct_dataclass_value(
             continue
 
     if resolved_val is None:
+        if unknown_errors:
+            raise unknown_errors[-1]
         raise DataclassUnionResolutionError(field, val)
     return resolved_val
 
@@ -542,6 +581,7 @@ def _try_resolve_yaml_provider_value(
     base_field_type: Any,
     val: Any,
     package_name: str | None,
+    strict_keys: bool = False,
 ) -> dict[str, Any] | None:
     """Case 2b: 'val' has get_yaml_file_path; try each union arm."""
     if is_notfilled(val):
@@ -555,6 +595,7 @@ def _try_resolve_yaml_provider_value(
     dataclass_type_list = extract_union_types(base_field_type)
     resolved_val: dict[str, Any] | None = None
 
+    unknown_errors: list[UnknownConfigKeyError] = []
     for dataclass_type in dataclass_type_list:
         if not (isinstance(dataclass_type, type) and is_dataclass(dataclass_type)):
             continue
@@ -565,6 +606,7 @@ def _try_resolve_yaml_provider_value(
                 base_cls=resolve_type(dataclass_type),
                 raise_error_with_nones=False,
                 package_name=package_name,
+                strict_keys=strict_keys,
             )
             resolved_val_temp = remove_notfilled_values(
                 resolved_val_temp, keep_empty=True
@@ -577,11 +619,15 @@ def _try_resolve_yaml_provider_value(
             resolved_val = resolved_val_temp
         except ConfigFileProcessingError:
             raise
+        except UnknownConfigKeyError as exc:
+            unknown_errors.append(exc)
         except Exception:  # pylint: disable=broad-exception-caught
             parsley_logger.debug("fail %s yaml %s %s", field.name, dataclass_type, val)
             continue
 
     if resolved_val is None:
+        if unknown_errors:
+            raise unknown_errors[-1]
         raise UnresolvedResolvedValError(field, val)
     return resolved_val
 
@@ -594,6 +640,7 @@ def _try_resolve_overwrite_value(
     history_of_recursive_fields: list[str] | None,
     package_name: str | None,
     level_of_recursion: int,
+    strict_keys: bool = False,
 ) -> dict[str, Any] | None:
     """Case 3: '{field}_overwrite' provided; resolve as partial and merge."""
     if is_notfilled(overwrite_val):
@@ -604,6 +651,7 @@ def _try_resolve_overwrite_value(
     dataclass_type_list = extract_union_types(base_field_type)
     overwrite_resolved_val: dict[str, Any] | None = None
 
+    unknown_errors: list[UnknownConfigKeyError] = []
     for dataclass_type in dataclass_type_list:
         try:
             new_history = _history_plus(history_of_recursive_fields, field.name)
@@ -614,6 +662,7 @@ def _try_resolve_overwrite_value(
                 raise_error_with_notfilled=False,
                 history_of_recursive_fields=new_history,
                 package_name=package_name,
+                strict_keys=strict_keys,
                 level_of_recursion=level_of_recursion + 1,
             )
             overwrite_resolved_val = remove_notfilled_values(
@@ -621,6 +670,8 @@ def _try_resolve_overwrite_value(
             )
         except ConfigFileProcessingError:
             raise
+        except UnknownConfigKeyError as exc:
+            unknown_errors.append(exc)
         except Exception:  # pylint: disable=broad-exception-caught
             parsley_logger.debug(
                 "fail %s overwrite %s %s",
@@ -631,6 +682,8 @@ def _try_resolve_overwrite_value(
             continue
 
     if overwrite_resolved_val is None:
+        if unknown_errors:
+            raise unknown_errors[-1]
         # behavior consistent with your later assert
         raise OverwriteUnionResolutionError(field, overwrite_val)
     return overwrite_resolved_val
@@ -643,6 +696,8 @@ def resolve_extended_object_to_dict_one_field(
     history_of_recursive_fields: list[str] | None = None,
     package_name: str | None = None,
     level_of_recursion: int = 0,
+    *,
+    strict_keys: bool = False,
 ) -> Any:
     """Resolve one field of an extended object to a dictionary value."""
     indent: str = " " * level_of_recursion * 2
@@ -674,6 +729,7 @@ def resolve_extended_object_to_dict_one_field(
         base_field_type=base_field_type,
         path_val=path_val,
         package_name=package_name,
+        strict_keys=strict_keys,
         level_of_recursion=level_of_recursion,
     )
     final_resolved_val = _merge_if_present(final_resolved_val, part)
@@ -685,6 +741,7 @@ def resolve_extended_object_to_dict_one_field(
         raise_error_with_notfilled=raise_error_with_notfilled,
         history_of_recursive_fields=history_of_recursive_fields,
         package_name=package_name,
+        strict_keys=strict_keys,
         level_of_recursion=level_of_recursion,
     )
     final_resolved_val = _merge_if_present(final_resolved_val, part)
@@ -694,6 +751,7 @@ def resolve_extended_object_to_dict_one_field(
         base_field_type=base_field_type,
         val=val,
         package_name=package_name,
+        strict_keys=strict_keys,
     )
     final_resolved_val = _merge_if_present(final_resolved_val, part)
 
@@ -703,6 +761,7 @@ def resolve_extended_object_to_dict_one_field(
         overwrite_val=overwrite_val,
         history_of_recursive_fields=history_of_recursive_fields,
         package_name=package_name,
+        strict_keys=strict_keys,
         level_of_recursion=level_of_recursion,
     )
     return _merge_if_present(final_resolved_val, part)
@@ -714,6 +773,8 @@ def resolve_extended_object[T: IsDataclass](
     raise_error_with_nones: bool = True,
     package_name: str | None = None,
     level_of_recursion: int = 0,
+    *,
+    strict_keys: bool = False,
 ) -> T:
     """Resolve an extended object to a dataclass object.
 
@@ -722,6 +783,7 @@ def resolve_extended_object[T: IsDataclass](
         base_cls (Type[T]): The base class type to resolve to.
         raise_error_with_nones (bool): Whether to raise an error if None values are encountered.
         package_name (str | None): Optional package root name for resolving package paths.
+        strict_keys: Reject unknown keys, including in nested YAML references.
         level_of_recursion (int): Current recursion depth for logging.
 
     Returns:
@@ -733,6 +795,7 @@ def resolve_extended_object[T: IsDataclass](
         base_cls=make_partial_dataclass_notfilled(base_cls),
         raise_error_with_notfilled=raise_error_with_nones,
         package_name=package_name,
+        strict_keys=strict_keys,
         level_of_recursion=level_of_recursion,
     )
 
@@ -743,7 +806,11 @@ def resolve_extended_object[T: IsDataclass](
         data=resolved_data,
         resolve_defaults=lambda data, schema: remove_notfilled_values(
             resolve_extended_dict_to_dict_allow_notfilled(
-                data, schema, raise_error_with_nones=False, package_name=package_name
+                data,
+                schema,
+                raise_error_with_nones=False,
+                package_name=package_name,
+                strict_keys=strict_keys,
             ),
             keep_empty=True,
         ),
