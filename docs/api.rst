@@ -18,7 +18,8 @@ behavior separately; a successful prose build does not replace those checks.
 ``Parsley.parse_result / ParseResult / Source``
   Typed configuration, effective supplied paths and leaf source layers through
   the same pipeline. See :doc:`input_resolution` for the suppressed-default
-  argparse contract and inspection limits.
+  argparse contract. The local candidate adds optional redacted history and
+  ``ParseResult.explain / as_dict``; see :doc:`configuration_inspection`.
   :source:`Source <src/parsley/resolution.py>`.
 
 ``configuration construction``

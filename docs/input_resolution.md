@@ -3,10 +3,14 @@
 Introduced in Parsley 0.4.0. Upgrading a development dependency does not migrate
 installed scientific consumers or their configurations. Ordinary Python dataclasses remain the schema.
 
-The local, unpublished [P3 implementation review](mapping_resolution_p3.md)
+The integrated, unreleased [P3 implementation review](mapping_resolution_p3.md)
 describes resolving sparse mappings directly against that schema. It also records
 the intentional low-level dictionary representation and late-discriminator changes;
 they are not part of the published 0.4.0 wheel.
+
+The local [P5 inspection guide](configuration_inspection.md) describes optional
+nested origins, overwritten inputs and redacted views. Those additions are not
+in the published wheel.
 
 ## Inspect a parse
 
