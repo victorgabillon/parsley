@@ -79,6 +79,9 @@ parsley = [
 
 [project.urls]
 "Homepage" = "https://github.com/victorgabillon/parsley"
+"Documentation" = "https://parsley-coco.readthedocs.io/en/stable/"
+"Releases" = "https://github.com/victorgabillon/parsley/releases"
+"Issues" = "https://github.com/victorgabillon/parsley/issues"
 
 
 

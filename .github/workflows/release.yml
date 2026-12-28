@@ -5,11 +5,27 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+
+      - name: Require tag to match package version
+        run: |
+          python3 - <<'PYTHON'
+          import os, tomllib
+          from pathlib import Path
+          version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          assert os.environ["GITHUB_REF_NAME"] == f"v{version}", "Tag/package version mismatch"
+          PYTHON
 
       - uses: actions/setup-python@v7.1.0
         with:
@@ -51,3 +67,32 @@ jobs:
         uses: pypa/gh-action-pypi-publish@v1.14.3
         with:
           packages-dir: dist/
+
+  github-release:
+    needs: [publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Create GitHub Release after PyPI publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft); then
+            if [[ "$draft" != false ]]; then
+              echo "Existing draft requires review before publication" >&2
+              exit 1
+            fi
+            echo "Release already exists; preserving its notes and latest designation."
+          else
+            version=${RELEASE_TAG#v}
+            options=(--verify-tag --title "Parsley $version" --generate-notes)
+            if [[ "$version" =~ [[:alpha:]] ]]; then
+              options+=(--prerelease)
+            fi
+            gh release create "$RELEASE_TAG" "${options[@]}"
+          fi

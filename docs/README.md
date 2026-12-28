@@ -32,3 +32,22 @@ default branch, stable follows the highest eligible release tag, and PR previews
 require configured project integration. Do not repair stale stable docs by
 retagging a release. Apply configuration and trigger/review builds only with the
 owner's authorization.
+
+
+## Release publication and recovery
+
+The permanent default branch is `master`; development branches are temporary and
+retired after verified integration. Package and tag versions must match exactly.
+After review and successful CI, push the reviewed `vVERSION` tag to run the existing
+trusted PyPI publisher. The release workflow then creates its GitHub Release with
+automatically generated change notes. Only that final job has `contents: write`;
+only the PyPI job has `id-token: write`. Runs for one tag are serialized.
+
+If GitHub Release creation fails after PyPI succeeds, retry **only the failed
+`github-release` job** (or use **Re-run failed jobs**). This does not rebuild or
+republish packages. An existing published release is preserved, including curated
+notes and its latest designation. Existing drafts require review; authentication
+or creation failures remain failures. Prerelease versions are marked as such.
+Do not rerun the complete publisher to repair a missing GitHub Release, move an
+existing tag, or replace published PyPI artifacts. Review generated release notes
+for migration guidance; maintain the release compatibility pages alongside them.
