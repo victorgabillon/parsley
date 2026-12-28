@@ -12,35 +12,30 @@ import logging
 import os
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from typing import Any
 
 import yaml
 from rich.pretty import pretty_repr
 
-from parsley.alternative_dataclasses import (
-    make_partial_dataclass_with_optional_paths,
-)
+from parsley.construction import build_configuration
 from parsley.errors import ConfigFileProcessingError
 from parsley.logger import get_parsley_logger
 from parsley.recursive_dataclass_with_path_to_yaml import (
-    resolve_dict_to_base_dataclass,
     resolve_extended_dict_to_dict_allow_notfilled,
-    resolve_extended_object_to_dict,
     resolve_yaml_file_to_dict_allow_notfilled,
 )
 from parsley.resolution import (
     ParseResult,
     Source,
-    check_keys,
     explicit_cli_destinations,
     input_source,
     require_cli_presence,
     resolution_result,
 )
+from parsley.sentinels import is_notfilled, notfilled
 from parsley.utils import (
     IsDataclass,
-    extend_with_config,
     merge_nested_dicts,
     remove_notfilled_values,
     unflatten,
@@ -156,12 +151,12 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
 
         """
         parsed, _ = self._parse_command_line_arguments(args, strict=strict)
-        return parsed
+        return self._resolve_inputs(parsed, "CLI")
 
     def _parse_command_line_arguments(
         self, args: Sequence[str] | None, *, strict: bool = False
     ) -> tuple[dict[str, Any], list[str]]:
-        """Parse and resolve CLI tokens once, retaining argparse's remainder."""
+        """Parse CLI tokens once, retaining sparse values and argparse's remainder."""
         tokens = None if args is None else list(args)
         if strict:
             args_obj = self.parser.parse_args(args=tokens)
@@ -177,25 +172,34 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
             if value is not None or key in explicit_destinations
         }
 
-        args_command_line_without_none_unflatten = unflatten(
-            args_command_line_without_none
-        )
+        return unflatten(args_command_line_without_none), remaining
 
+    def _resolve_inputs(self, inputs: Mapping[str, Any], source: str) -> dict[str, Any]:
+        """Resolve one sparse input layer while retaining the parser's file control."""
+        data = dict(inputs)
+        control: object = notfilled
+        if "config_file_name" not in self.args_dataclass_name.__dataclass_fields__:
+            control = data.pop("config_file_name", notfilled)
         try:
-            parsed_command_line_dict = resolve_extended_dict_to_dict_allow_notfilled(
-                dicto=args_command_line_without_none_unflatten,
-                base_cls=extend_with_config(cls=self.args_dataclass_name),
+            if (
+                not is_notfilled(control)
+                and control is not None
+                and not isinstance(control, str)
+            ):
+                control = str(control)
+            resolved = resolve_extended_dict_to_dict_allow_notfilled(
+                dicto=data,
+                base_cls=self.args_dataclass_name,
                 raise_error_with_nones=False,
                 package_name=self.package_name,
                 strict_keys=self.strict_config,
             )
         except Exception as exc:
-            exc.add_note("While resolving CLI input.")
+            exc.add_note(f"While resolving {source} input.")
             raise
-
-        return remove_notfilled_values(
-            d=parsed_command_line_dict, keep_empty=True
-        ), remaining
+        if not is_notfilled(control):
+            resolved["config_file_name"] = control
+        return remove_notfilled_values(resolved, keep_empty=True)
 
     def parse_config_file_arguments(self, config_file_path: str) -> None:
         """Parse arguments from a YAML config file.
@@ -231,31 +235,16 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         """Normalize selective Python inputs with consistent source diagnostics."""
         if extra_args is None:
             return {}
-        schema = extend_with_config(self.args_dataclass_name)
-        try:
-            if isinstance(extra_args, Mapping):
-                resolved = resolve_extended_dict_to_dict_allow_notfilled(
-                    dict(extra_args),
-                    schema,
-                    raise_error_with_nones=False,
-                    package_name=self.package_name,
-                    strict_keys=self.strict_config,
-                )
-            else:
-                partial = make_partial_dataclass_with_optional_paths(schema)
-                if self.strict_config:
-                    check_keys(asdict(extra_args), partial)
-                resolved = resolve_extended_object_to_dict(
-                    extended_obj=extra_args,
-                    base_cls=partial,
-                    raise_error_with_notfilled=False,
-                    package_name=self.package_name,
-                    strict_keys=self.strict_config,
-                )
-        except Exception as exc:
-            exc.add_note("While resolving extra_args input.")
-            raise
-        return remove_notfilled_values(resolved, keep_empty=True)
+        data = (
+            extra_args
+            if isinstance(extra_args, Mapping)
+            else {
+                item.name: value
+                for item in fields(extra_args)
+                if not is_notfilled(value := getattr(extra_args, item.name))
+            }
+        )
+        return self._resolve_inputs(data, "extra_args")
 
     def parse_arguments_with_command_line_args(
         self,
@@ -275,8 +264,7 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
 
         """
         self._info("Parsing arguments with command line args %s", args_command_line)
-        if args_command_line is None:
-            args_command_line = {}
+        args_command_line = self._resolve_inputs(args_command_line or {}, "CLI")
 
         extra_args_dict = self._resolve_extra_arguments(extra_args)
 
@@ -319,16 +307,22 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         self._info("Merged args %s", pretty_repr(self.merged_args))
 
         try:
-            dataclass_args = resolve_dict_to_base_dataclass(
-                dicto={
+            dataclass_args = build_configuration(
+                schema=self.args_dataclass_name,
+                data={
                     key: value
                     for key, value in self.merged_args.items()
                     if key not in controls
                 },
-                base_cls=self.args_dataclass_name,
-                raise_error_with_nones=False,
-                package_name=self.package_name,
-                strict_keys=self.strict_config,
+                resolve_defaults=lambda data, schema: (
+                    resolve_extended_dict_to_dict_allow_notfilled(
+                        data,
+                        schema,
+                        raise_error_with_nones=False,
+                        package_name=self.package_name,
+                        strict_keys=self.strict_config,
+                    )
+                ),
             )
         except Exception as exc:
             path = getattr(exc, "field_path", "")
@@ -372,7 +366,7 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         """
         args_command_line: dict[str, Any]
         if self.should_parse_command_line_arguments:
-            args_command_line = self.parse_command_line_arguments(
+            args_command_line, _ = self._parse_command_line_arguments(
                 args=argv, strict=strict
             )
         else:
