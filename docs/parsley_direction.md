@@ -2,8 +2,9 @@
 
 Review baseline: Parsley `b3bbc838` and Chipiron `38428d7e`, 28 December 2026.
 The P0/P1 assessment below is retained as its original review. P1/P2 shipped in
-0.4.0; the [P3 review](mapping_resolution_p3.md) describes the subsequent local,
-unpublished mapping implementation, measured results and updated P4 recommendation.
+0.4.0; P3–P5 shipped in [0.5.0](release_050.md). The
+[architecture review](mapping_resolution_p3.md) retains the dated local measurements
+and former recommendations; the 0.5.0 guide defines the accepted maintenance policy.
 
 The [P2 release record](release_040.md) adds real consumer findings and the
 publication/adoption sequence.

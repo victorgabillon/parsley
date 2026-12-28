@@ -1,5 +1,12 @@
 # Parsley 0.5.0
 
+Published from tag `v0.5.0` at commit
+`742b83abfef36dacb4b22db4341314f506e4b50e` through the trusted PyPI workflow.
+See the [GitHub Release](https://github.com/victorgabillon/parsley/releases/tag/v0.5.0)
+and [PyPI distribution](https://pypi.org/project/parsley-coco/0.5.0/).
+Read the Docs `stable` follows this tag; `latest` follows `master`.
+The later workflow/documentation finalization does not replace these artifacts.
+
 Ordinary Python dataclasses remain the schema. CLI, YAML and programmatic inputs
 resolve as sparse mappings against those annotations, then the selected final
 objects are constructed. Ordinary parsing generates no partial classes. Existing
