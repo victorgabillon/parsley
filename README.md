@@ -56,7 +56,8 @@ the calling process's command line.
 - [Unions and discriminators](#union-types-defaults-and-discriminator-fields).
 - [Defaults](#default-behavior-without-a-config-file) and [construction/factories](#configuration-construction-and-factories).
 - [Programmatic overrides](#using-extra_args-with-parse_arguments).
-- [Input presence, provenance and frozen configurations](docs/input_resolution.md).
+- [Input presence and source precedence](docs/input_resolution.md).
+- [Optional configuration explanation and redaction](docs/configuration_inspection.md), including a real Chipiron example.
 - [Architecture review, consumer examples and roadmap](docs/parsley_direction.md).
 - [Package-relative paths](#using-package_name-for-package-relative-yaml-paths).
 - [Compatibility notes](#release-030) and [development](#development).
@@ -65,6 +66,43 @@ Examples that use YAML require the named files shown in their section. Ordinary
 relative paths resolve from the working directory, not from the referring YAML.
 The short Python blocks within a section build on that section's schema unless
 explicitly marked as standalone.
+
+## Explain effective configuration
+
+Use the same parser with optional inspection when diagnosing a configuration:
+
+```python
+from dataclasses import dataclass
+from parsley import create_parsley
+
+
+@dataclass
+class Options:
+    workers: int = 2
+    api_key: str = ""
+
+
+result = create_parsley(Options).parse_result(
+    argv=["--workers", "4"],
+    extra_args={"workers": 0, "api_key": "example credential"},
+    inspect=True,
+)
+print(result.explain())
+assert result.as_dict()["configuration"]["api_key"] == "<redacted>"
+```
+
+This explains CLI `4` overwritten by programmatic `0` and hides the credential.
+`result.configuration` remains the raw typed dataclass. Inspection records
+observed input history only when requested; ordinary parsing collects none.
+See the [inspection guide](docs/configuration_inspection.md) for safe diagnostics,
+limitations and application-owned argparse integration:
+
+```bash
+python examples/explain_config.py --explain-config --workers 0 --enabled false
+```
+
+The [0.5.0 compatibility notes](docs/release_050.md) describe sparse low-level
+results, constructor behavior and the retained public partial helpers.
 
 ## Usage reference
 
@@ -145,7 +183,6 @@ Then run this complete Python example from that directory:
 from dataclasses import dataclass
 
 from parsley import create_parsley
-from parsley.alternative_dataclasses import make_partial_dataclass_with_optional_paths
 
 
 @dataclass
@@ -154,10 +191,9 @@ class Config:
     y: str = "default"
 
 
-PartialConfig = make_partial_dataclass_with_optional_paths(Config)
 config = create_parsley(Config).parse_arguments(
     config_file_path="config.yaml",
-    extra_args=PartialConfig(y="from_extra"),
+    extra_args={"y": "from_extra"},
     argv=["--x", "42"],
     strict=True,
 )
@@ -165,12 +201,16 @@ assert config == Config(x=42, y="from_extra")
 ```
 
 The CLI supplies `x`; `extra_args` supplies `y`. Pass a dataclass instance or
-nested mapping to `extra_args`. The generated partial type lets you omit fields
-that should remain controlled by other sources.
+nested mapping to `extra_args`. Prefer sparse mappings for incomplete input;
+absence leaves a field controlled by other sources. Public partial-dataclass
+helpers remain supported for existing callers.
 
 ### Union Types, Defaults, and Discriminator Fields
 
-Parsley Coco uses [dacite](https://github.com/konradhalas/dacite) for parsing dictionaries into dataclasses, with `Config(strict=False)`. This means that if a dataclass field is a union of multiple types (e.g., `int | MyDataClass`), and the dataclass has default values, **any compatible type in the union can be used during parsing**. For example, if your YAML provides an integer, it will be parsed as an `int`; if it provides a mapping, it will be parsed as a dataclass.
+Parsley composes sparse inputs against the original dataclass annotations, validates
+values using [dacite](https://github.com/konradhalas/dacite)'s type checks, and
+constructs the selected dataclasses once. If a field is a union of multiple types
+(e.g., `int | MyDataClass`), **any compatible declared alternative can be used**. For example, if your YAML provides an integer, it will be parsed as an `int`; if it provides a mapping, it will be parsed as a dataclass.
 
 **However, when using unions of dataclasses, we strongly recommend adding a discriminator field (such as `Literal["my_type"]`) to each dataclass.** This helps `dacite` and Parsley Coco reliably determine which dataclass to instantiate when parsing nested structures.
 

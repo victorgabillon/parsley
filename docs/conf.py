@@ -29,6 +29,7 @@ include_patterns = [
     "docs/concepts.md",
     "docs/input_resolution.md",
     "docs/configuration_inspection.md",
+    "docs/release_050.md",
     "docs/mapping_resolution_p3.md",
     "docs/parsley_direction.md",
     "docs/release_040.md",

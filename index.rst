@@ -14,6 +14,7 @@ A documentation build is not scientific runtime qualification.
    docs/concepts
    docs/input_resolution
    docs/configuration_inspection
+   docs/release_050
 
 .. toctree::
    :maxdepth: 1

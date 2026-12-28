@@ -1,7 +1,6 @@
 # Explain a configuration
 
-This optional API is a **local P5 candidate**, not part of the published 0.4.0
-package. Ordinary dataclasses still define the schema. Inspection observes the
+Available in **0.5.0**. Ordinary dataclasses still define the schema. Inspection observes the
 same resolution and construction as ordinary parsing; it does not parse again,
 reload files, construct a second configuration or evaluate discarded factories.
 
@@ -79,7 +78,7 @@ defaults must use `argparse.SUPPRESS`; put application defaults on the dataclass
 ## Redaction and errors
 
 Redaction hides common credential-like field names, fields with `repr=False`,
-and `field(metadata={"sensitive": True})`. Metadata across all union alternatives
+and `field(metadata={"sensitive": True})`. Metadata across all union alternatives and container item/value types
 is considered, including overwritten or unselected arms. It hides descendants
 of a sensitive parent and applies to history snapshots as they are collected.
 Opaque objects are represented by a type placeholder without invoking their
@@ -96,8 +95,9 @@ reliably be classified as confidential.
 
 Inspection suppresses Parsley's raw input logs and wraps failures in
 `InspectionError`, exposing `path`, a value-free `reason`, and source kind.
-CLI errors are captured without modifying argparse; help retains its normal
-successful exit. YAML snippets, raw input values and arbitrary constructor error
+During CLI inspection only, argparse's `exit_on_error` is temporarily disabled
+on the parser and its subparsers, then restored even on failure. Standard argparse
+errors become safe exceptions; help retains its normal successful exit. YAML snippets, raw input values and arbitrary constructor error
 messages are not rendered. Normal parsing keeps its original exception types,
 messages and causes. Ordinary value logs now format lazily; final-object logs use
 the dataclass representation instead of eagerly copying it with `asdict`. Logger
@@ -121,8 +121,49 @@ remain responsible for their own logging and side effects.
 - The returned configuration and existing coarse source locations are raw public
   data. Only the inspection views and collected contribution snapshots are
   redacted. Do not serialize the configuration or exception context as a safe view.
-- Parser instances retain diagnostic state and are not for concurrent use. Opt-in
-  inspection also captures stderr during parsing to prevent argparse error leaks.
+- Parser instances retain diagnostic state and are not for concurrent use.
+  Inspection temporarily uses argparse's exception mode on that instance. It does
+  not redirect process output or suppress user factories' or constructors' output.
+  Custom parsers and converters own their own output and exit behavior.
 
 Applications own scientific provenance, experiment management and persistence.
 The ordinary parse does not allocate the collector or snapshot history.
+
+## A real Chipiron configuration
+
+In an environment containing Chipiron and Parsley 0.5.0, run from the Parsley
+checkout:
+
+```bash
+python examples/explain_chipiron.py
+python examples/explain_chipiron.py --invalid
+```
+
+The example uses Chipiron's actual GUI input builder, one-match dataclass,
+root YAML, player presets and nested strength overrides. It calls only
+`parse_result`; it creates no script, manager, output folder, worker or game.
+The ordinary GUI builder may log its selected participants.
+
+The relevant explanation includes these values (installation prefixes omitted):
+
+```text
+base_script_args.seed = 0  [extra]
+  overwritten cli: 19
+  selected extra: 0
+match_args.player_one.main_move_selector.anemone_args.stopping_criterion.tree_branch_limit = 4  [extra]
+  overwritten preset (.../chess/Uniform.yaml) via extra: 100000
+  selected extra: 4
+match_args.player_two.main_move_selector.anemone_args.stopping_criterion.tree_branch_limit = 40  [extra]
+  overwritten preset (.../chess/RecurZipfBase3.yaml) via extra: 1000
+  selected extra: 40
+gui = false  [extra]
+  overwritten yaml (.../gui_launcher/exp_options.yaml): true
+  selected extra: false
+```
+
+The programmatic view contains the same final configuration plus structured
+source/history entries. It also demonstrates application-specific redaction of
+`*.model_bundle.uri`. `--invalid` supplies a negative rollout limit and reaches
+Anemone's actual constructor validation. It exits 2 with a value-free root
+constructor diagnostic, preserving the original exception behavior for ordinary
+parsing. Arbitrary constructor messages or attributes are never used as safe paths.
