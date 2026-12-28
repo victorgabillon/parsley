@@ -1,17 +1,19 @@
 """Demand-driven, redacted views of the existing configuration resolution path."""
 
+import argparse
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
 from fnmatch import fnmatchcase
 from pathlib import Path
 from types import MappingProxyType
-from typing import Any, get_type_hints
+from typing import Any, get_args, get_origin, get_type_hints
 
 from parsley.resolution import Contribution, ParseResult, Source  # pylint: disable=cyclic-import
-from parsley.utils import extract_union_types, merge_nested_dicts
+from parsley.utils import extract_union_types
 
 _SECRET = re.compile(
     r"(^|_)(password|passwd|secret|token|api_key|credential|private_key|authorization)($|_)",
@@ -26,6 +28,11 @@ def _sensitive_fields(
     """Read metadata across all union arms without constructing any defaults."""
     paths: set[str] = set()
     for candidate in extract_union_types(schema):
+        origin = get_origin(candidate)
+        if origin in (list, tuple, set, frozenset, dict):
+            arguments = get_args(candidate)
+            for item_type in arguments[1:] if origin is dict else arguments:
+                paths.update(_sensitive_fields(item_type, f"{prefix}.*", seen))
         if not is_dataclass(candidate) or candidate in seen:
             continue
         hints = get_type_hints(candidate)
@@ -129,23 +136,12 @@ class _Inspection:
             )
             self.layers.setdefault(layer, {}).setdefault(leaf, []).append(contribution)
 
-    def finish(
-        self, result: ParseResult[Any]
-    ) -> Mapping[str, tuple[Contribution, ...]]:
+    def finish(self) -> Mapping[str, tuple[Contribution, ...]]:
         """Freeze observed history without evaluating overwritten factories."""
         history: dict[str, tuple[Contribution, ...]] = {}
         for layer in ("default", "yaml", "cli", "extra"):
             for path, contributions in self.layers.get(layer, {}).items():
                 history[path] = (*history.get(path, ()), *contributions)
-        # Needed defaults were already constructed once. Report their final values
-        # only when no resolver event supplied a more precise default/preset origin.
-        for path, value in _leaves(
-            _snapshot(result.configuration, "", self.redact)
-        ).items():
-            if path not in history:
-                history[path] = (
-                    Contribution(result.sources.get(path, Source("derived")), value),
-                )
         return MappingProxyType(history)
 
 
@@ -177,27 +173,6 @@ class _Trace:
         """Snapshot supplied values in their selecting input layer."""
         layer = self.via[0].kind if self.via else self.source.kind
         self.inspection.record(layer, self.path, value, self.source, self.via)
-
-
-def source_tree(data: Mapping[str, Any], source: Source) -> dict[str, Any]:
-    """Mirror only merge structure so source attribution uses the real grouping."""
-    return {
-        key: source_tree(value, source) if isinstance(value, dict) else source
-        for key, value in data.items()
-    }
-
-
-def composed_sources(
-    layers: Sequence[tuple[Mapping[str, Any], Source]],
-) -> dict[str, Any]:
-    """Preserve YAML + (CLI + extra), including scalar-to-mapping replacement."""
-    trees = [source_tree(data, source) for data, source in layers]
-    if len(trees) == 3:
-        return merge_nested_dicts(trees[0], merge_nested_dicts(trees[1], trees[2]))
-    result: dict[str, Any] = {}
-    for tree in trees:
-        result = merge_nested_dicts(result, tree)
-    return result
 
 
 def _source_dict(source: Source, hidden: bool) -> dict[str, Any]:
@@ -277,3 +252,25 @@ def explain(view: Mapping[str, Any]) -> str:
                 f"  {status} {detail}: {json.dumps(contribution['value'], ensure_ascii=True)}"
             )
     return "\n".join(lines)
+
+
+@contextmanager
+def cli_errors(parser: argparse.ArgumentParser) -> Iterator[None]:
+    """Use argparse's exception mode locally; restore every parser on exit."""
+    modes: dict[argparse.ArgumentParser, bool] = {}
+
+    def visit(current: argparse.ArgumentParser) -> None:
+        modes[current] = current.exit_on_error
+        current.exit_on_error = False
+        for action in current._actions:  # pylint: disable=protected-access
+            if isinstance(action, argparse._SubParsersAction):  # pylint: disable=protected-access
+                for child in action.choices.values():
+                    if child not in modes:
+                        visit(child)
+
+    try:
+        visit(parser)
+        yield
+    finally:
+        for current, mode in modes.items():
+            current.exit_on_error = mode

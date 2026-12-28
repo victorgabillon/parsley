@@ -7,7 +7,11 @@ from types import MappingProxyType
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
 from parsley.sentinels import is_notfilled
-from parsley.utils import extract_union_types, is_or_contains_dataclass
+from parsley.utils import (
+    extract_union_types,
+    is_or_contains_dataclass,
+    merge_nested_dicts,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,14 +203,33 @@ def _paths(data: Any, prefix: str = "") -> set[str]:
     return paths
 
 
+def source_tree(data: Mapping[str, Any], source: Source) -> dict[str, Any]:
+    """Mirror only merge structure so source attribution uses the real grouping."""
+    return {
+        key: source_tree(value, source) if isinstance(value, dict) else source
+        for key, value in data.items()
+    }
+
+
+def composed_sources(
+    layers: Sequence[tuple[Mapping[str, Any], Source]],
+) -> dict[str, Any]:
+    """Preserve YAML + (CLI + extra), including scalar-to-mapping replacement."""
+    trees = [source_tree(data, source) for data, source in layers]
+    if len(trees) == 3:
+        return merge_nested_dicts(trees[0], merge_nested_dicts(trees[1], trees[2]))
+    result: dict[str, Any] = {}
+    for tree in trees:
+        result = merge_nested_dicts(result, tree)
+    return result
+
+
 def input_source(
     layers: Sequence[tuple[Mapping[str, Any], Source]],
     path: str,
     composed: Mapping[str, Any] | None = None,
 ) -> Source:
     """Find the winning input using the parser's actual merge grouping."""
-    from parsley.inspection import composed_sources  # pylint: disable=import-outside-toplevel,cyclic-import
-
     value: Any = composed_sources(layers) if composed is None else composed
     for part in path.split("."):
         if not isinstance(value, Mapping) or part not in value:
@@ -234,8 +257,6 @@ def resolution_result[T](
     merged: Mapping[str, Any],
 ) -> ParseResult[T]:
     """Inspect already-composed input paths without merging the inputs again."""
-    from parsley.inspection import composed_sources  # pylint: disable=import-outside-toplevel,cyclic-import
-
     sources: dict[str, Source] = {}
     composed = composed_sources(layers)
 

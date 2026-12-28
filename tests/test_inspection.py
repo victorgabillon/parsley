@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import sys
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -317,11 +318,159 @@ def test_redacted_yaml_winner_and_collapsed_parent_sources(tmp_path: Path) -> No
     )
 
 
-def test_unknown_key_diagnostic_does_not_echo_user_supplied_key() -> None:
+@pytest.mark.parametrize("key", ["confidential-input", "confidential.input"])
+def test_unknown_key_diagnostic_does_not_echo_user_supplied_key(key: str) -> None:
     """An invalid key can contain sensitive text just like an invalid value."""
     with pytest.raises(InspectionError) as caught:
         create_parsley(Config, strict_config=True).parse_result(
-            argv=[], extra_args={"confidential-input": 0}, inspect=True
+            argv=[], extra_args={key: 0}, inspect=True
         )
     assert "confidential" not in str(caught.value)
     assert caught.value.path == ""
+
+
+@pytest.mark.parametrize(
+    "argv", [["--count", "confidential"], [], ["--unknown", "confidential"]]
+)
+def test_inspection_cli_errors_restore_argparse_without_stderr(
+    argv: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Use argparse exception mode for known, required and unknown input errors."""
+
+    @dataclass
+    class Required:
+        """A required argument exercises argparse's required-field checks."""
+
+        count: int
+
+    cli = argparse.ArgumentParser(argument_default=argparse.SUPPRESS)
+    cli.add_argument("--count", type=int, required=True)
+    parser = Parsley(cli, Required)
+    with pytest.raises(InspectionError):
+        parser.parse_result(argv=argv, strict=True, inspect=True)
+    assert capsys.readouterr().err == ""
+    assert parser.parser.exit_on_error is True
+    with pytest.raises(SystemExit) as caught:
+        parser.parse_arguments(argv=argv, strict=True)
+    assert caught.value.code == 2
+
+
+def test_inspection_preserves_constructor_stderr_and_exit(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Application side effects retain their identity outside CLI conversion."""
+
+    @dataclass
+    class Exiting:
+        """A user constructor owns its process exit and stderr."""
+
+        def __post_init__(self) -> None:
+            print("application message", file=sys.stderr)
+            raise SystemExit(7)
+
+    parser = create_parsley(Exiting)
+    with pytest.raises(SystemExit) as caught:
+        parser.parse_result(argv=[], inspect=True)
+    assert caught.value.code == 7
+    assert capsys.readouterr().err == "application message\n"
+    assert parser.parser.exit_on_error is True
+    assert parser._inspection is None  # pylint: disable=protected-access
+
+
+def test_inspection_restores_subparser_cli_modes() -> None:
+    """Nested parser conversion is silent and every original mode is restored."""
+
+    @dataclass
+    class Root:
+        """The subparser supplies one schema field."""
+
+        count: int = 0
+
+    cli = argparse.ArgumentParser(argument_default=argparse.SUPPRESS)
+    commands = cli.add_subparsers()
+    child = commands.add_parser(
+        "run", aliases=["alias"], argument_default=argparse.SUPPRESS
+    )
+    child.add_argument("--count", type=int)
+    parser = Parsley(cli, Root)
+    with pytest.raises(InspectionError):
+        parser.parse_result(argv=["alias", "--count", "confidential"], inspect=True)
+    assert cli.exit_on_error is True
+    assert child.exit_on_error is True
+
+
+def test_default_hook_values_do_not_fabricate_input_history() -> None:
+    """Final defaults stay visible without inventing post-constructor inputs."""
+
+    @dataclass
+    class Normalized:
+        """Constructor normalization is separate from input history."""
+
+        count: int = 3
+
+        def __post_init__(self) -> None:
+            self.count += 1
+
+    result = create_parsley(Normalized).parse_result(argv=[], inspect=True)
+    assert result.history == {}
+    entry = result.as_dict()["fields"]["count"]
+    assert entry["value"] == 4
+    assert entry["source"]["kind"] == "default"
+    assert entry["history"] == []
+
+
+@pytest.mark.parametrize("container", ["list", "dict"])
+def test_container_metadata_redacts_discarded_mapping_inputs(
+    tmp_path: Path, container: str
+) -> None:
+    """An overwritten untyped container cannot leak a nested sensitive field."""
+
+    @dataclass
+    class Credential:
+        """The schema marks a secret whose name alone is not sensitive."""
+
+        pin: str = field(metadata={"sensitive": True})
+
+    @dataclass
+    class Root:
+        """Containers retain their existing construction/atomic-history contract."""
+
+        children: list[Credential] | dict[str, Credential]
+
+    path = tmp_path / "input.yaml"
+    if container == "list":
+        path.write_text("children: [{pin: confidential}]\n")
+        winning: Any = [Credential("public")]
+    else:
+        path.write_text("children: {first: {pin: confidential}}\n")
+        winning = {"first": Credential("public")}
+    result = create_parsley(Root).parse_result(
+        argv=[],
+        config_file_path=str(path),
+        extra_args={"children": winning},
+        inspect=True,
+    )
+    assert "confidential" not in repr(result.history)
+    assert "confidential" not in result.explain()
+    assert "public" not in result.explain()
+
+
+def test_constructor_error_does_not_expose_arbitrary_path() -> None:
+    """Only Parsley's known schema positions belong in safe diagnostics."""
+
+    @dataclass
+    class Root:
+        """A constructor error may carry arbitrary application attributes."""
+
+        count: int = 0
+
+        def __post_init__(self) -> None:
+            error = ValueError("confidential")
+            error.path = "confidential.path"  # type: ignore[attr-defined]
+            raise error
+
+    with pytest.raises(InspectionError) as caught:
+        create_parsley(Root).parse_result(argv=[], inspect=True)
+    assert caught.value.path == ""
+    assert caught.value.source == Source("derived")
+    assert "confidential" not in str(caught.value)

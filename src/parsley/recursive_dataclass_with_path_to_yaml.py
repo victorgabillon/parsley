@@ -192,7 +192,12 @@ def _resolve_field(
         return notfilled
 
     def resolve_nested(field_type: Any, item: Mapping[str, Any]) -> dict[str, Any]:
-        return _resolve_mapping(item, field_type, package_name, strict_keys, trace)
+        # Container items are observed as one atomic parent contribution.
+        # Conversion supplies no item position; do not invent dotted leaf paths.
+        nested_trace = trace if field_type is hint else None
+        return _resolve_mapping(
+            item, field_type, package_name, strict_keys, nested_trace
+        )
 
     if not is_or_contains_dataclass(hint):
         return convert_value(hint, value, resolve_nested)

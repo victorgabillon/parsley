@@ -8,20 +8,20 @@ Classes:
 
 """
 
+import argparse
 import logging
 import os
 import sys
 from collections.abc import Mapping, Sequence
-from contextlib import redirect_stderr
 from dataclasses import replace
-from io import StringIO
 from typing import Any
 
 import yaml
+from dacite.exceptions import DaciteFieldError
 
 from parsley.construction import build_configuration
 from parsley.errors import ConfigFileProcessingError
-from parsley.inspection import InspectionError, _Inspection, _Trace
+from parsley.inspection import InspectionError, _Inspection, _Trace, cli_errors
 from parsley.logger import get_parsley_logger
 from parsley.recursive_dataclass_with_path_to_yaml import (
     resolve_extended_dict_to_dict_allow_notfilled,
@@ -312,6 +312,8 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
 
         self._info("Merged args %s", self.merged_args)
 
+        if self._inspection:
+            self._inspection.current = ("", Source("derived"))
         try:
             dataclass_args = build_configuration(
                 schema=self.args_dataclass_name,
@@ -447,21 +449,18 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         self._inspection = inspection
         try:
             if inspection:
-                # Argparse owns conversion; capture its potentially value-bearing
-                # error text without changing its actions, defaults or exit policy.
-                with redirect_stderr(StringIO()):
-                    result = self._parse_result(
-                        extra_args, config_file_path, argv=argv, strict=strict
-                    )
+                result = self._parse_result(
+                    extra_args, config_file_path, argv=argv, strict=strict
+                )
                 return replace(
-                    result, history=inspection.finish(result), _redact=inspection.redact
+                    result, history=inspection.finish(), _redact=inspection.redact
                 )
             result = self._parse_result(
                 extra_args, config_file_path, argv=argv, strict=strict
             )
             return replace(result, _redact=tuple(redact)) if redact else result
-        except SystemExit as exc:
-            if inspection is None or exc.code in (None, 0):
+        except argparse.ArgumentError:
+            if inspection is None:
                 raise
             raise InspectionError(
                 "", "invalid CLI option or value; consult --help", Source("cli")
@@ -471,9 +470,9 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
                 raise
             current_path, source = inspection.current
             path = (
-                getattr(exc, "field_path", None)
-                or getattr(exc, "path", None)
-                or current_path
+                (exc.field_path or "")
+                if isinstance(exc, DaciteFieldError)
+                else current_path
             )
             categories = {
                 "MissingValueError": "required value is missing",
@@ -486,6 +485,10 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
                 "UnresolvedDefaultError": "default contains an unresolved preset",
                 "PresenceTrackingError": "optional argparse defaults must use SUPPRESS",
             }
+            if type(exc).__name__ not in categories and not isinstance(
+                exc, DaciteFieldError
+            ):
+                path, source = "", Source("derived")
             reason = categories.get(
                 type(exc).__name__,
                 f"resolution or constructor validation failed ({type(exc).__name__})",
@@ -496,8 +499,8 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
                 reason += f"; expected {expected.__name__}"
             if type(exc).__name__ == "UnknownConfigKeyError":
                 # An unknown key is itself untrusted input, not a schema path.
-                path = path.rpartition(".")[0]
-            if getattr(exc, "field_path", None):
+                path = current_path
+            if isinstance(exc, DaciteFieldError):
                 source = input_source(self._layers, path)
             raise InspectionError(path, reason, Source(source.kind)) from None
         finally:
@@ -520,7 +523,13 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         """
         if self.should_parse_command_line_arguments:
             require_cli_presence(self.parser)
-            cli, remaining = self._parse_command_line_arguments(argv, strict=strict)
+            if self._inspection:
+                with cli_errors(self.parser):
+                    cli, remaining = self._parse_command_line_arguments(
+                        argv, strict=strict
+                    )
+            else:
+                cli, remaining = self._parse_command_line_arguments(argv, strict=strict)
         else:
             cli = {}
             remaining = list(sys.argv[1:] if argv is None else argv)
