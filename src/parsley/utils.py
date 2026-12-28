@@ -12,6 +12,7 @@ from dataclasses import (
     make_dataclass,
 )
 from enum import Enum
+from functools import partial
 from types import UnionType
 from typing import (
     Any,
@@ -76,7 +77,17 @@ def unflatten(dictionary: dict[Any, Any]) -> dict[Any, Any]:
         for part in parts[:-1]:
             if part not in d:
                 d[part] = {}
+            if not isinstance(d[part], dict):
+                message = f"Conflicting configuration paths at {key!r}."
+                raise TypeError(message)
             d = d[part]
+        if (
+            parts[-1] in d
+            and isinstance(d[parts[-1]], dict)
+            and not isinstance(value, dict)
+        ):
+            message = f"Conflicting configuration paths at {key!r}."
+            raise TypeError(message)
         d[parts[-1]] = value
     return result_dict
 
@@ -469,17 +480,27 @@ def _parse_cli_bool(value: str) -> bool:
 
 
 # --- Add argparse arguments from flat fields ---
+def _nullable_cli_value(value: str, converter: Any) -> Any:
+    """Handle an explicitly enabled null spelling before ordinary conversion."""
+    return None if value.lower() in ("none", "null") else converter(value)
+
+
 def add_arguments_from_dataclass(
-    parser: argparse.ArgumentParser, cls: type[Any]
+    parser: argparse.ArgumentParser, cls: type[Any], *, allow_cli_none: bool = False
 ) -> None:
     """Add argparse options based on dataclass fields."""
     flat_fields = flatten_fields(cls)
     for name, f in flat_fields.items():
         argument_type = resolve_type(f.type)
+        converter = _parse_cli_bool if argument_type is bool else argument_type
+        if allow_cli_none and is_optional_type(f.type):
+            converter = partial(_nullable_cli_value, converter=converter)
         parser.add_argument(
             f"--{name}",
-            type=_parse_cli_bool if argument_type is bool else argument_type,
-            default=None,
+            *f.metadata.get("aliases", ()),
+            dest=name,
+            type=converter,
+            default=argparse.SUPPRESS,
             help=(f.metadata.get("description", "to be written in dataclass metadata")),
         )
 
@@ -525,6 +546,5 @@ def extend_with_config(cls: type[Any]) -> type[Any]:
     return make_dataclass(
         cls.__name__ + "WithConfig",
         extended_fields,
-        bases=(cls,),
         module=cls.__module__,
     )

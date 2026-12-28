@@ -29,7 +29,6 @@ import logging
 from parsley.alternative_dataclasses import (
     make_partial_dataclass_with_optional_paths,
 )
-from parsley.logger import set_parsley_logger, set_verbosity
 from parsley.parser import Parsley
 from parsley.utils import IsDataclass, add_arguments_from_dataclass
 
@@ -38,8 +37,11 @@ def create_parsley[T: IsDataclass](
     args_dataclass_name: type[T],
     should_parse_command_line_arguments: bool = True,
     logger: logging.Logger | None = None,
-    verbosity: int = 0,
+    verbosity: int | None = None,
     package_name: str | None = None,
+    *,
+    strict_config: bool = False,
+    allow_cli_none: bool = False,
 ) -> Parsley[T]:
     """Create an argument parser for command line arguments.
 
@@ -49,16 +51,14 @@ def create_parsley[T: IsDataclass](
         logger: Optional logger to configure parsley logging.
         verbosity: Logging verbosity level.
         package_name: Optional package root name for resolving package paths.
+        strict_config: Reject unknown YAML and programmatic configuration keys.
+        allow_cli_none: Accept none/null tokens for nullable CLI fields. Opt-in
+            because nullable strings previously interpreted these as text.
 
     Returns:
         An instance of Parsley, which wraps argparse.ArgumentParser.
 
     """
-    if logger is not None:
-        set_parsley_logger(new_logger=logger)
-
-    set_verbosity(verbosity)
-
     parser: argparse.ArgumentParser = argparse.ArgumentParser()
 
     # one can specify a path to a yaml file containing parameters
@@ -66,13 +66,14 @@ def create_parsley[T: IsDataclass](
     parser.add_argument(
         "--config_file_name",
         type=str,
-        default=None,
+        default=argparse.SUPPRESS,
         help="path to a yaml file with arguments for the script",
     )
 
     add_arguments_from_dataclass(
         parser=parser,
         cls=make_partial_dataclass_with_optional_paths(cls=args_dataclass_name),
+        allow_cli_none=allow_cli_none,
     )
 
     my_parser: Parsley[T] = Parsley(
@@ -80,6 +81,9 @@ def create_parsley[T: IsDataclass](
         args_dataclass_name=args_dataclass_name,
         should_parse_command_line_arguments=should_parse_command_line_arguments,
         package_name=package_name,
+        strict_config=strict_config,
+        logger=logger,
+        verbosity=verbosity,
     )
 
     return my_parser

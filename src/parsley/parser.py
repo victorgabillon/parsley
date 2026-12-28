@@ -8,9 +8,10 @@ Classes:
 
 """
 
+import logging
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict
 from typing import Any
 
@@ -27,6 +28,15 @@ from parsley.recursive_dataclass_with_path_to_yaml import (
     resolve_extended_dict_to_dict_allow_notfilled,
     resolve_extended_object_to_dict,
     resolve_yaml_file_to_dict_allow_notfilled,
+)
+from parsley.resolution import (
+    ParseResult,
+    Source,
+    check_keys,
+    explicit_cli_destinations,
+    input_source,
+    require_cli_presence,
+    resolution_result,
 )
 from parsley.utils import (
     IsDataclass,
@@ -52,7 +62,7 @@ class ArgsDataclassDefaultsError(ValueError):
         )
 
 
-class Parsley[T: IsDataclass]:
+class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
     """A class for parsing command line arguments and config file arguments.
 
     Attributes:
@@ -91,6 +101,10 @@ class Parsley[T: IsDataclass]:
         args_dataclass_name: type[T],
         should_parse_command_line_arguments: bool = True,
         package_name: str | None = None,
+        *,
+        strict_config: bool = False,
+        logger: logging.Logger | None = None,
+        verbosity: int | None = None,
     ) -> None:
         """Initialize the MyParser object.
 
@@ -100,16 +114,28 @@ class Parsley[T: IsDataclass]:
             should_parse_command_line_arguments (bool, optional): Whether to parse command line arguments or not.
                 Defaults to True.
             package_name (str | None): Optional package root name for resolving package paths.
+            strict_config: Reject unknown configuration keys.
+            logger: Optional logger used without reconfiguring its handlers.
+            verbosity: Optional minimum level for this parser instance.
 
         """
         self.parser = parser
         self.should_parse_command_line_arguments = should_parse_command_line_arguments
         self.args_dataclass_name = args_dataclass_name
         self.package_name = package_name
+        self.strict_config = strict_config
+        self.logger = logger if logger is not None else parsley_logger
+        self.verbosity = verbosity
+        self._layers: list[tuple[Mapping[str, Any], Source]] = []
 
         # attributes to be set and saved at runtime
         self.args_config_file = None
         self.merged_args = None
+
+    def _info(self, message: str, *args: Any) -> None:
+        """Apply local verbosity without altering logger or handler settings."""
+        if self.verbosity is None or self.verbosity <= logging.INFO:
+            self.logger.info(message, *args)
 
     def parse_command_line_arguments(
         self, args: Sequence[str] | None = None, *, strict: bool = False
@@ -144,19 +170,28 @@ class Parsley[T: IsDataclass]:
             args_obj, remaining = self.parser.parse_known_args(args=tokens)
 
         args_command_line = vars(args_obj)  # converting into dictionary format
+        explicit_destinations = explicit_cli_destinations(self.parser)
         args_command_line_without_none: dict[str, Any] = {
-            key: value for key, value in args_command_line.items() if value is not None
+            key: value
+            for key, value in args_command_line.items()
+            if value is not None or key in explicit_destinations
         }
 
         args_command_line_without_none_unflatten = unflatten(
             args_command_line_without_none
         )
 
-        parsed_command_line_dict = resolve_extended_dict_to_dict_allow_notfilled(
-            dicto=args_command_line_without_none_unflatten,
-            base_cls=extend_with_config(cls=self.args_dataclass_name),
-            raise_error_with_nones=False,
-        )
+        try:
+            parsed_command_line_dict = resolve_extended_dict_to_dict_allow_notfilled(
+                dicto=args_command_line_without_none_unflatten,
+                base_cls=extend_with_config(cls=self.args_dataclass_name),
+                raise_error_with_nones=False,
+                package_name=self.package_name,
+                strict_keys=self.strict_config,
+            )
+        except Exception as exc:
+            exc.add_note("While resolving CLI input.")
+            raise
 
         return remove_notfilled_values(
             d=parsed_command_line_dict, keep_empty=True
@@ -170,20 +205,19 @@ class Parsley[T: IsDataclass]:
 
         """
         try:
-            with open(config_file_path, encoding="utf-8"):
-                args_config_file = resolve_yaml_file_to_dict_allow_notfilled(
-                    yaml_path=config_file_path,
-                    base_cls=self.args_dataclass_name,
-                    raise_error_with_nones=False,
-                    package_name=self.package_name,
-                )
-                args_config_file = remove_notfilled_values(
-                    d=args_config_file, keep_empty=True
-                )
-                parsley_logger.info(
-                    "Here are the yaml file arguments of the script: %s",
-                    args_config_file,
-                )
+            args_config_file = resolve_yaml_file_to_dict_allow_notfilled(
+                yaml_path=config_file_path,
+                base_cls=self.args_dataclass_name,
+                raise_error_with_nones=False,
+                package_name=self.package_name,
+                strict_keys=self.strict_config,
+            )
+            args_config_file = remove_notfilled_values(
+                d=args_config_file, keep_empty=True
+            )
+            self._info(
+                "Here are the yaml file arguments of the script: %s", args_config_file
+            )
         except OSError as exc:
             raise ConfigFileProcessingError(
                 config_file_path, self.args_dataclass_name
@@ -191,16 +225,48 @@ class Parsley[T: IsDataclass]:
 
         self.args_config_file = args_config_file
 
+    def _resolve_extra_arguments(
+        self, extra_args: IsDataclass | Mapping[str, Any] | None
+    ) -> dict[str, Any]:
+        """Normalize selective Python inputs with consistent source diagnostics."""
+        if extra_args is None:
+            return {}
+        schema = extend_with_config(self.args_dataclass_name)
+        try:
+            if isinstance(extra_args, Mapping):
+                resolved = resolve_extended_dict_to_dict_allow_notfilled(
+                    dict(extra_args),
+                    schema,
+                    raise_error_with_nones=False,
+                    package_name=self.package_name,
+                    strict_keys=self.strict_config,
+                )
+            else:
+                partial = make_partial_dataclass_with_optional_paths(schema)
+                if self.strict_config:
+                    check_keys(asdict(extra_args), partial)
+                resolved = resolve_extended_object_to_dict(
+                    extended_obj=extra_args,
+                    base_cls=partial,
+                    raise_error_with_notfilled=False,
+                    package_name=self.package_name,
+                    strict_keys=self.strict_config,
+                )
+        except Exception as exc:
+            exc.add_note("While resolving extra_args input.")
+            raise
+        return remove_notfilled_values(resolved, keep_empty=True)
+
     def parse_arguments_with_command_line_args(
         self,
-        extra_args: IsDataclass | None = None,
+        extra_args: IsDataclass | Mapping[str, Any] | None = None,
         config_file_path: str | None = None,
         args_command_line: dict[str, Any] | None = None,
     ) -> T:
         """Parse the command line arguments, config file arguments, and extra arguments.
 
         Args:
-            extra_args (IsDataclass | None): Extra dataclass arguments to merge.
+            extra_args: A dataclass instance or nested mapping of overrides.
             config_file_path (str | None): Optional YAML config file path.
             args_command_line (dict[str, Any] | None): Parsed command line args, if already available.
 
@@ -208,28 +274,11 @@ class Parsley[T: IsDataclass]:
             T_Dataclass: The merged dataclass arguments.
 
         """
-        parsley_logger.info(
-            "Parsing arguments with command line args %s", args_command_line
-        )
+        self._info("Parsing arguments with command line args %s", args_command_line)
         if args_command_line is None:
             args_command_line = {}
 
-        extra_args_dict: dict[str, Any]
-        if extra_args is None:
-            extra_args_dict = {}
-        else:
-            extra_args_dict = resolve_extended_object_to_dict(
-                extended_obj=extra_args,
-                base_cls=make_partial_dataclass_with_optional_paths(
-                    self.args_dataclass_name
-                ),
-                raise_error_with_notfilled=False,
-                package_name=self.package_name,
-            )
-
-            extra_args_dict = remove_notfilled_values(
-                d=extra_args_dict, keep_empty=True
-            )
+        extra_args_dict = self._resolve_extra_arguments(extra_args)
 
         #  the gui/external input  overwrite  the command line arguments
         #  that will overwrite the config file arguments that will overwrite the default arguments
@@ -251,23 +300,56 @@ class Parsley[T: IsDataclass]:
         #  that overwrite the config file arguments that overwrite the default arguments
 
         self.merged_args = merge_nested_dicts(self.args_config_file, first_merged_args)
+        layers = [
+            (self.args_config_file, Source("yaml", config_file_path)),
+            (args_command_line, Source("cli")),
+            (extra_args_dict, Source("extra")),
+        ]
+        # Preserve the legacy merged_args diagnostic, including the control.
+        # Construction and result paths describe only the user's schema.
+        controls = (
+            set()
+            if "config_file_name" in self.args_dataclass_name.__dataclass_fields__
+            else {"config_file_name"}
+        )
+        self._layers = [
+            ({key: value for key, value in data.items() if key not in controls}, source)
+            for data, source in layers
+        ]
 
         assert self.merged_args is not None
 
-        parsley_logger.info("Merged args %s", pretty_repr(self.merged_args))
+        self._info("Merged args %s", pretty_repr(self.merged_args))
 
-        dataclass_args = resolve_dict_to_base_dataclass(
-            dicto=self.merged_args,
-            base_cls=self.args_dataclass_name,
-            raise_error_with_nones=False,
-            package_name=self.package_name,
-        )
-        parsley_logger.info("Final Merged args %s", asdict(dataclass_args))
+        try:
+            dataclass_args = resolve_dict_to_base_dataclass(
+                dicto={
+                    key: value
+                    for key, value in self.merged_args.items()
+                    if key not in controls
+                },
+                base_cls=self.args_dataclass_name,
+                raise_error_with_nones=False,
+                package_name=self.package_name,
+                strict_keys=self.strict_config,
+            )
+        except Exception as exc:
+            path = getattr(exc, "field_path", "")
+            if path:
+                exc.add_note(
+                    f"Input source for {path!r}: {input_source(self._layers, path)}."
+                )
+            else:
+                exc.add_note(
+                    f"While constructing {self.args_dataclass_name.__name__} from composed inputs."
+                )
+            raise
+        self._info("Final Merged args %s", asdict(dataclass_args))
         return dataclass_args
 
     def parse_arguments(
         self,
-        extra_args: IsDataclass | None = None,
+        extra_args: IsDataclass | Mapping[str, Any] | None = None,
         config_file_path: str | None = None,
         *,
         argv: Sequence[str] | None = None,
@@ -276,7 +358,7 @@ class Parsley[T: IsDataclass]:
         """Parse the command line arguments, config file arguments, and extra arguments.
 
         Args:
-            extra_args (IsDataclass | None): Extra dataclass arguments to merge.
+            extra_args: A dataclass instance or nested mapping of overrides.
             config_file_path (str | None): Optional YAML config file path.
             argv: CLI tokens without the program name. None uses sys.argv[1:];
                 an empty sequence parses no tokens. Neither input is modified.
@@ -307,7 +389,7 @@ class Parsley[T: IsDataclass]:
 
     def parse_known_arguments(
         self,
-        extra_args: IsDataclass | None = None,
+        extra_args: IsDataclass | Mapping[str, Any] | None = None,
         config_file_path: str | None = None,
         *,
         argv: Sequence[str] | None = None,
@@ -342,6 +424,34 @@ class Parsley[T: IsDataclass]:
             args_command_line=args_command_line,
         )
         return configuration, remaining
+
+    def parse_result(
+        self,
+        extra_args: IsDataclass | Mapping[str, Any] | None = None,
+        config_file_path: str | None = None,
+        *,
+        argv: Sequence[str] | None = None,
+        strict: bool = False,
+    ) -> ParseResult[T]:
+        """Return configuration and source information through the normal pipeline.
+
+        Optional CLI actions must use default=argparse.SUPPRESS. Factory-created
+        parsers already do. This records explicit defaults and nulls without a
+        second parse, token scanning, parser mutation or default comparison.
+        With CLI disabled, every token is returned untouched in remaining.
+        """
+        if self.should_parse_command_line_arguments:
+            require_cli_presence(self.parser)
+            cli, remaining = self._parse_command_line_arguments(argv, strict=strict)
+        else:
+            cli = {}
+            remaining = list(sys.argv[1:] if argv is None else argv)
+        configuration = self.parse_arguments_with_command_line_args(
+            extra_args=extra_args,
+            config_file_path=config_file_path,
+            args_command_line=cli,
+        )
+        return resolution_result(configuration, self._layers, remaining)
 
     def log_parser_info(self, output_folder: str) -> None:
         """Log the parser information to a file.
