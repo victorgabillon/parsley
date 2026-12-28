@@ -6,13 +6,13 @@ before constructing the final objects, including nested dataclasses. Use it for
 scripts and applications that need both readable configuration files and a CLI.
 
 [Quick example](#basic-example) ·
-[Development documentation](https://parsley-coco.readthedocs.io/en/latest/) ·
+[Release documentation](https://parsley-coco.readthedocs.io/en/stable/) ·
 [PyPI](https://pypi.org/project/parsley-coco/) ·
 [Build and contribute](https://github.com/victorgabillon/parsley/blob/master/docs/README.md)
 
 [![PyPI](https://img.shields.io/pypi/v/parsley-coco)](https://pypi.org/project/parsley-coco/)
 [![CI](https://github.com/victorgabillon/parsley/actions/workflows/ci.yaml/badge.svg?branch=master)](https://github.com/victorgabillon/parsley/actions/workflows/ci.yaml?query=branch%3Amaster)
-[![Documentation: latest](https://img.shields.io/badge/docs-latest-blue)](https://parsley-coco.readthedocs.io/en/latest/)
+[![Documentation: stable](https://img.shields.io/badge/docs-stable-blue)](https://parsley-coco.readthedocs.io/en/stable/)
 [![Python compatibility](https://img.shields.io/badge/Python-3.14%2B-blue)](https://pypi.org/project/parsley-coco/)
 
 ## Installation
@@ -20,8 +20,14 @@ scripts and applications that need both readable configuration files and a CLI.
 Requires **Python 3.14+**. The distribution is `parsley-coco`; the import is `parsley`.
 
 ```bash
-python -m pip install parsley-coco
+python -m pip install "parsley-coco==0.5.0"
 ```
+
+Current release: **[0.5.0](https://github.com/victorgabillon/parsley/releases/tag/v0.5.0)**.
+See the [migration notes](docs/release_050.md) before upgrading.
+[Development documentation](https://parsley-coco.readthedocs.io/en/latest/) follows
+`master`; [stable documentation](https://parsley-coco.readthedocs.io/en/stable/)
+follows the current release.
 
 ## Basic Example
 
@@ -60,7 +66,7 @@ the calling process's command line.
 - [Optional configuration explanation and redaction](docs/configuration_inspection.md), including a real Chipiron example.
 - [Architecture review, consumer examples and roadmap](docs/parsley_direction.md).
 - [Package-relative paths](#using-package_name-for-package-relative-yaml-paths).
-- [Compatibility notes](#release-030) and [development](#development).
+- [0.5.0 compatibility notes](docs/release_050.md), [earlier releases](https://github.com/victorgabillon/parsley/releases) and [development](#development).
 
 Examples that use YAML require the named files shown in their section. Ordinary
 relative paths resolve from the working directory, not from the referring YAML.

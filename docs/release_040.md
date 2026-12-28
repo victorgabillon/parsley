@@ -5,8 +5,9 @@ Published 28 December 2026 through the existing trusted release workflow.
 `f714636c54f5c7a1b45cf0bce489be1b29d64369`; tag `v0.4.0` names that source.
 PR/master CI and docs passed, followed by
 [release run 52290631032](https://github.com/victorgabillon/parsley/actions/runs/52290631032).
-No scientific runtime was migrated. The subsequent
-[P3 work](mapping_resolution_p3.md) remains local and unpublished.
+No scientific runtime was migrated. This page retains the dated 0.4.0 adoption
+record; the subsequent modernization is now published in
+[0.5.0](release_050.md).
 
 The actual public wheel (49,774 bytes) has SHA-256
 `6e02910679391b12b6627ad34814b6108b90c6ecc362445d32ec71ed073b4c15`;
@@ -169,7 +170,11 @@ packages. No Chipiron release, scientific execution or environment migration was
 part of this adoption. The shared coordination handoff retains the detailed CI
 receipts and the correction distinguishing the actual merge from its preview.
 
-## Next priorities
+## Historical next priorities at the 0.4.0 release
+
+The following proposal is retained as history. P3–P5 have since been completed;
+see [0.5.0](release_050.md) for the accepted architecture and maintenance policy.
+
 
 **P3 is implemented locally**, separately from 0.4.0. The
 [mapping-resolution review](mapping_resolution_p3.md) gives the before/after,

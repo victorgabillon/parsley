@@ -5,7 +5,7 @@ The Python requirement and runtime dependencies are declared in
 Select a released version deliberately; a development checkout can differ from PyPI.
 
 ```bash
-python -m pip install parsley-coco
+python -m pip install "parsley-coco==0.5.0"
 ```
 
 This command is installation guidance, not part of building these docs.

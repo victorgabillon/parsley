@@ -1,5 +1,10 @@
 # P3: resolve mappings against the original schema
 
+**Historical development review.** P3–P5 are now integrated and published in
+[Parsley 0.5.0](release_050.md). Statements below about local/unreleased candidates,
+pending qualification and proposed next phases describe the recorded review stage,
+not current release status. Artifact hashes and measurements remain unchanged.
+
 Initial P3 review, 28 December 2026. P3 subsequently integrated through PR20
 and compatibility follow-up PR21; no new package was published. The P4/P5 local
 review and current measurements follow below. Baseline is the published Parsley 0.4.0 wheel
