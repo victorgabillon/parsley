@@ -27,6 +27,8 @@ include_patterns = [
     "index.rst",
     "docs/getting_started.md",
     "docs/concepts.md",
+    "docs/input_resolution.md",
+    "docs/parsley_direction.md",
     "docs/api.rst",
     "docs/ecosystem.md",
     "docs/history.md",

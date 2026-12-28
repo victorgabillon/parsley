@@ -56,6 +56,8 @@ the calling process's command line.
 - [Unions and discriminators](#union-types-defaults-and-discriminator-fields).
 - [Defaults](#default-behavior-without-a-config-file) and [construction/factories](#configuration-construction-and-factories).
 - [Programmatic overrides](#using-extra_args-with-parse_arguments).
+- [Input presence, provenance and frozen configurations](docs/input_resolution.md).
+- [Architecture review, consumer examples and roadmap](docs/parsley_direction.md).
 - [Package-relative paths](#using-package_name-for-package-relative-yaml-paths).
 - [Compatibility notes](#release-030) and [development](#development).
 
@@ -80,10 +82,15 @@ The `create_parsley` function initializes a `Parsley` parser for a given datacla
      - A boolean indicating whether command-line arguments should be parsed.
      - Defaults to `True`. If set to `False`, the high-level parse methods ignore CLI input.
   3. **`logger`** and **`verbosity`** (optional):
-     - Configure Parsley logging; `verbosity` defaults to `0`.
+     - Use a logger and optionally filter this parser's information messages.
+       Neither option reconfigures shared loggers or handlers; the default is quiet library logging.
   4. **`package_name`** (optional):
      - A filesystem root for nested `package://` YAML references, not an import name.
      - See [package-relative paths](#using-package_name-for-package-relative-yaml-paths).
+  5. **`strict_config`** (keyword-only, default `False`):
+     - Reject unknown YAML/programmatic keys, including nested YAML references.
+  6. **`allow_cli_none`** (keyword-only, default `False`):
+     - Enable `none`/`null` tokens for nullable generated CLI fields. This is opt-in to preserve literal string behavior.
 
 - **Returns**:
   - A `Parsley` parser instance that can parse arguments based on the provided dataclass.
@@ -96,8 +103,8 @@ The `parse_arguments` method of the `Parsley` parser parses arguments from multi
 
 - **Arguments**:
   1. **`extra_args`** (optional):
-     - A dataclass instance containing additional arguments. Use the generated partial
-       dataclass for selective overrides; dictionaries are not accepted here.
+     - A dataclass instance or nested mapping containing additional arguments.
+       Generated partial dataclasses and mappings support selective overrides.
      - These arguments take precedence over command-line arguments, YAML, and dataclass defaults.
   2. **`config_file_path`** (optional):
      - A string specifying the path to a YAML configuration file.
@@ -157,8 +164,8 @@ config = create_parsley(Config).parse_arguments(
 assert config == Config(x=42, y="from_extra")
 ```
 
-The CLI supplies `x`; `extra_args` supplies `y`. Pass a dataclass instance to
-`extra_args`, not a dictionary. The generated partial type lets you omit fields
+The CLI supplies `x`; `extra_args` supplies `y`. Pass a dataclass instance or
+nested mapping to `extra_args`. The generated partial type lets you omit fields
 that should remain controlled by other sources.
 
 ### Union Types, Defaults, and Discriminator Fields
@@ -621,7 +628,10 @@ This demonstrates how command-line arguments can override specific fields while 
 
 ### Using `extra_args` with `parse_arguments`
 
-The `extra_args` parameter in the `parse_arguments` function allows you to programmatically provide additional arguments. These arguments are passed as an instance of a dataclass that extends the base dataclass. This extended dataclass is created using the `make_partial_dataclass_with_optional_paths` function.
+The `extra_args` parameter accepts nested mappings or dataclass instances.
+The examples below retain the generated partial-dataclass interface, created
+using `make_partial_dataclass_with_optional_paths`. For the smaller mapping form
+and source inspection, see [input resolution](docs/input_resolution.md).
 
 ---
 
