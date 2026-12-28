@@ -99,14 +99,17 @@ Inspection suppresses Parsley's raw input logs and wraps failures in
 CLI errors are captured without modifying argparse; help retains its normal
 successful exit. YAML snippets, raw input values and arbitrary constructor error
 messages are not rendered. Normal parsing keeps its original exception types,
-messages, causes and logging behavior. User converters, factories and constructors
+messages and causes. Ordinary value logs now format lazily; final-object logs use
+the dataclass representation instead of eagerly copying it with `asdict`. Logger
+levels and handlers remain application-owned. User converters, factories and constructors
 remain responsible for their own logging and side effects.
 
 ## Deliberate limits
 
 - Final values reflect constructor hooks; input history describes values before
   those hooks. `init=False` final fields are marked `derived`, without inventing
-  dependency tracking for them.
+  dependency tracking for them. A redacted parent containing values from several
+  sources is marked `mixed`.
 - History records supplied values and needed preset reads. It never evaluates an
   unused factory to guess an overwritten default. Ordinary static defaults are
   visible as effective defaults, not a complete hypothetical default tree.
