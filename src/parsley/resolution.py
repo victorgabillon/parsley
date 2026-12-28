@@ -14,7 +14,7 @@ from parsley.utils import extract_union_types, is_or_contains_dataclass
 class Source:
     """The input layer responsible for a value, optionally naming its root file."""
 
-    kind: Literal["default", "yaml", "preset", "cli", "extra", "derived"]
+    kind: Literal["default", "yaml", "preset", "cli", "extra", "derived", "mixed"]
     location: str | None = None
 
 

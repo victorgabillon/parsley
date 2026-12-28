@@ -300,3 +300,28 @@ def test_redaction_in_discarded_union_arm(tmp_path: Path) -> None:
     assert "hidden-secret" not in result.explain()
     assert "hidden-secret" not in repr(result.history)
     assert result.as_dict()["configuration"]["child"]["value"] == "<redacted>"
+
+
+def test_redacted_yaml_winner_and_collapsed_parent_sources(tmp_path: Path) -> None:
+    """Removing source locations must not mislabel selected secret inputs."""
+    path = tmp_path / "input.yaml"
+    path.write_text("child:\n  token: confidential\n  x: 1\n")
+    result = create_parsley(Config).parse_result(
+        argv=[], config_file_path=str(path), inspect=True
+    )
+    token = result.as_dict()["fields"]["child.token"]
+    assert token["history"][-1]["selected"] is True
+    assert token["history"][-1]["source"]["location"] is None
+    assert (
+        result.as_dict(redact=["child"])["fields"]["child"]["source"]["kind"] == "mixed"
+    )
+
+
+def test_unknown_key_diagnostic_does_not_echo_user_supplied_key() -> None:
+    """An invalid key can contain sensitive text just like an invalid value."""
+    with pytest.raises(InspectionError) as caught:
+        create_parsley(Config, strict_config=True).parse_result(
+            argv=[], extra_args={"confidential-input": 0}, inspect=True
+        )
+    assert "confidential" not in str(caught.value)
+    assert caught.value.path == ""

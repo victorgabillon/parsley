@@ -211,21 +211,26 @@ def inspection_dict(result: ParseResult[Any], redact: Sequence[str]) -> dict[str
     entries: dict[str, Any] = {}
     for path, value in _leaves(effective).items():
         hidden = _hidden(path, redactions)
-        source = result.sources.get(path, Source("derived"))
+        source = result.sources.get(path)
+        if source is None:
+            descendants = {
+                value
+                for key, value in result.sources.items()
+                if key.startswith(path + ".")
+            }
+            source = (
+                next(iter(descendants))
+                if len(descendants) == 1
+                else Source("mixed")
+                if descendants
+                else Source("derived")
+            )
         contributions = (result.history or {}).get(path, ())
-        selected = next(
-            (
-                index
-                for index in range(len(contributions) - 1, -1, -1)
-                if (
-                    contributions[index].via[0]
-                    if contributions[index].via
-                    else contributions[index].source
-                )
-                == source
-            ),
-            -1,
-        )
+        selected = -1
+        for index, contribution in enumerate(contributions):
+            origin = contribution.via[0] if contribution.via else contribution.source
+            if origin.kind == source.kind and (hidden or origin == source):
+                selected = index
         history = [
             {
                 "source": _source_dict(contribution.source, hidden),

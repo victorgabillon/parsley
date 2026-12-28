@@ -487,8 +487,16 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
                 "PresenceTrackingError": "optional argparse defaults must use SUPPRESS",
             }
             reason = categories.get(
-                type(exc).__name__, "resolution or constructor validation failed"
+                type(exc).__name__,
+                f"resolution or constructor validation failed ({type(exc).__name__})",
             )
+            cause = exc.__cause__ or exc
+            expected = getattr(cause, "field_type", None)
+            if isinstance(expected, type):
+                reason += f"; expected {expected.__name__}"
+            if type(exc).__name__ == "UnknownConfigKeyError":
+                # An unknown key is itself untrusted input, not a schema path.
+                path = path.rpartition(".")[0]
             if getattr(exc, "field_path", None):
                 source = input_source(self._layers, path)
             raise InspectionError(path, reason, Source(source.kind)) from None
