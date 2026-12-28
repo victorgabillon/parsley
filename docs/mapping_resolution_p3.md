@@ -147,6 +147,8 @@ cases and 12 actual Anemone contract cases pass**. Whole-repository pinned Ruff,
 strict Mypy, Pylint and Pyright pass. This is bounded source-based development
 evidence; P3 has no hosted or installed-package qualification. The existing log
 retains original failures and exact test IDs, dependency paths and elapsed times.
+The local documentation build was not run: the installed theme is 3.1.0 while
+the repository pins 3.1.1. No tools were installed or silently substituted.
 
 Coverage includes public partial callers, frozen/nested schemas, aliases and
 argparse composition, omission/null/false/zero/empty inputs, presets and YAML
