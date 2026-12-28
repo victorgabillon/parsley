@@ -6,6 +6,13 @@ Trace [argument composition](src/parsley/parser.py) separately from
 experiment defaults, configuration provenance and migration policy; Parsley owns
 input composition and construction, not scientific lifecycle orchestration.
 
+Reuse the existing composition/construction path when its semantics fit; a new
+consumer does not require a parser hierarchy or a project-wide migration. For
+example, an explicit CLI `false` must override YAML `true` while leaving a sibling
+untouched. Resolve the winning values before constructing objects, rather than
+invoking default factories to discover which values to discard. Resume
+compatibility remains the consumer's decision.
+
 - Reproduce precedence bugs with a small dataclass, explicit argv and a temporary
   YAML file. For a conflicting leaf, check extra arguments, CLI, YAML and
   dataclass defaults in that order. Include one untouched sibling field.
