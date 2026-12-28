@@ -102,44 +102,81 @@ Training recap remains unchanged because migration did not reduce complexity.
 These checks are development compatibility evidence, not installed qualification,
 scientific replay, a real recovery run or complete NORMAL/FULL evidence.
 
-## Publication and adoption sequence
+## Adoption record
 
-1. Integrate the reviewed library candidate with version 0.4.0 and this changelog.
-   The owner accepted the GUI mapping representation; its external compatibility
-   note accompanies consumer adoption.
-2. Use ordinary Parsley [PR CI](../.github/workflows/ci.yaml),
-   [docs CI](../.github/workflows/docs.yml) and the existing
-   [release build](../.github/workflows/release.yml) checks. Verify wheel/sdist members
-   and hashes against the exact released source; publish only after approval.
-3. Adopt that published identity in Chipiron: update `pyproject.toml`,
-   `.github/ci-cpu-constraints.txt` and the complete Parsley entry under
-   `candidate_package_overrides` in `.github/ci-source-contracts.json`. Include
-   `resolution.py` in exact membership. Do not change the historical `packages`
-   map or its reference, merge old/new member maps, or invent artifact hashes now.
-4. Reconcile current Chipiron main and run its ordinary authenticated candidate
-   CI on the actual resulting source. Growth/GUI require the new package; the
-   argparse-only rollout commit is independently integrable. No extra FULL lane
-   is proposed merely for this adoption.
-5. Update Anemone's **test-only** Parsley pin independently after publication,
-   together with its hash-qualified `requirements/validation-py314.txt` entry and
-   ordinary argument/type checks. No synchronized runtime release is necessary.
+[Chipiron PR 204](https://github.com/victorgabillon/chipiron/pull/204) integrates
+all three reviewed consumer changes and the public 0.4.0 identity. The project
+pin, CPU constraint and complete 13-member `candidate_package_overrides` entry
+changed together. Historical `packages`, Python constraints and replay references
+remain unchanged. The GUI representation change includes the legacy import module;
+final configurations remain ordinary typed application dataclasses.
 
-Publication/adoption authorization has been granted. Remaining gates are the
-ordinary required checks, trusted release, actual artifact verification and
-exact installed-consumer qualification. Existing scientific environments and saved
-producer identities remain bound to their original packages; this sequence does
-not authorize migration or resume with a different producer.
+Ordinary installed [PR CI 52293977890](https://github.com/victorgabillon/chipiron/actions/runs/52293977890)
+and docs passed for head `55e4807c`, tested merge `2c6d9bc6`, tree
+`c76cb76021cf4b84eb460e0da434f1492017840b`. The complete NORMAL qualification
+archive has SHA-256
+`f3b45cab221d384412b380aa041104c71490cf5229dd28b8757463f9274b241f`, verified
+against the downloaded bytes. All nine installed lanes agree before/after and
+identify Parsley 0.4.0 with the exact 13 package members. NORMAL is not FULL.
+The original failed run is retained: one replay-contract test incorrectly equated
+the live candidate override with archived 0.3.0. Its correction keeps the frozen
+and archived assertions while checking the actual public 0.4.0 identity separately.
+
+Actual merged source is `6dd2c4b662abda180e42595f62e2f040752e075a`, tree
+`392d49b486b907058824378a01e9843e493e2382`, parents `ae32857b` / `55e4807c`.
+C's independent PR 205 landed during the final PR read/merge window. The actual
+merge therefore differs from the tested preview: old evidence cannot qualify it.
+[Main CI 52297641719](https://github.com/victorgabillon/chipiron/actions/runs/52297641719)
+refused stale reuse and executed NORMAL for that combined source. The authenticated
+route archive has SHA-256
+`cdcff8cd896bc8a55cf1fcba6e107e31e4b144e6aca01c1634464c087f67d9a5`.
+That attempt failed one unchanged process-cleanup fixture: it observed an empty
+PID readiness file between creation and writing. A deterministic publication-window
+check reproduces the error; the finding and proposed atomic-publication fix were
+handed to G.
+A failed-only retry was cancelled when a newer qualified default superseded it.
+The original failure remains unqualified and is not relabelled as a pass.
+
+The subsequent H [PR 203](https://github.com/victorgabillon/chipiron/pull/203)
+preserves the adoption and has complete successful NORMAL evidence from
+[CI 52297782952](https://github.com/victorgabillon/chipiron/actions/runs/52297782952).
+Its actual default `ff0fde0534e668743073f6862a526843726a9fa5` and tested preview
+`43d1f08f` share tree `43127f9b7c1f13652257a00b5468a3741e81c1d4`, ordered parents
+and every CI Git input. H's authenticated qualification archive has SHA-256
+`d68933c35dd57fe6ed8746cd077b31d6054a85a45b4821a257224381929ccb13`.
+Reusing that existing receipt verifies the current default, not the failed older
+source. All nine installed lanes retain Parsley 0.4.0 and its exact 13 members;
+pins, source override and the three adoption paths are unchanged. The final
+[main check 52301114852](https://github.com/victorgabillon/chipiron/actions/runs/52301114852)
+passed on attempt 2, along with docs. It reused the authenticated equivalent PR
+tree; no runtime tests were rerun on main. The verified route archive has SHA-256
+`768ab21c2a36d5ea54442b1af0d4348687267ca51b10e4a5bd8018c6c3974942`.
+P's older-main retry had displaced this check through Actions' shared main
+concurrency group; cancelling it allowed H to complete the final check. H's
+existing authenticated receipt is reused here without a duplicate watcher.
+
+[Anemone PR 116](https://github.com/victorgabillon/anemone/pull/116) independently
+updates only the test dependency pin and hash-qualified validation wheel URL.
+Actual main `c3df076eee698dc18099bdbbad25fadf81c62d3e` has the same tree as its
+tested preview. PR and [main CI 52293496627](https://github.com/victorgabillon/anemone/actions/runs/52293496627),
+including docs, passed: 2,276 tests passed / 15 skipped plus two optional neural
+cases, static checks and package build. Logs identify the public Parsley wheel
+and its SHA-256. No Anemone runtime dependency or native implementation changed.
+
+Source holders and local branches are retained for review. Existing scientific
+environments and saved producer identities remain bound to their original
+packages. No Chipiron release, scientific execution or environment migration was
+part of this adoption. The shared coordination handoff retains the detailed CI
+receipts and the correction distinguishing the actual merge from its preview.
 
 ## Next priorities
 
-**P3 (central objective):** simplify dynamic dataclass construction. Investigate
-resolving sparse mappings directly against the original schema, then constructing
-final typed objects only after composition. Preserve omission/null/defaults,
-custom factories and constructor behavior, nested presets and discriminators.
-Inventory remaining consumers of public partial-class helpers and establish
-migration paths before considering removal; retain justified compatibility.
-Use actual typed-collection/union cases and the constructor corpus as the gate. **P4:** add
-nested source locations or environment adapters only for a named inspection
+**P3 is implemented locally**, separately from 0.4.0. The
+[mapping-resolution review](mapping_resolution_p3.md) gives the before/after,
+compatibility differences, concrete consumer inventory and reproducible
+measurements. **P4:** review/qualify that single path with installed consumers,
+then migrate named partial inputs and address one demonstrated typing/diagnostic
+edge. Nested source locations and environment adapters need a named inspection
 consumer. **P5:** compare a pinned jsonargparse/Tyro adapter against these same real
 consumer contracts before deciding on replacement. The short proposed coding
 convention is in the Chipiron adoption guide, for coordination with its design
