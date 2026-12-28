@@ -6,7 +6,7 @@ from dataclasses import dataclass, fields, is_dataclass
 from types import MappingProxyType
 from typing import Any, Literal, get_args, get_origin, get_type_hints
 
-from parsley.utils import extract_union_types, merge_nested_dicts
+from parsley.utils import extract_union_types
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +148,11 @@ def input_source(
     for data, source in layers[::-1]:
         value: Any = data
         for part in path.split("."):
-            if not isinstance(value, Mapping) or part not in value:
+            if not isinstance(value, Mapping):
+                # A higher layer replaced this branch; older descendants no
+                # longer describe its inputs, even if a hook adds fields later.
+                return Source("default")
+            if part not in value:
                 break
             value = value[part]
         else:
@@ -160,35 +164,9 @@ def resolution_result[T](
     configuration: T,
     layers: Sequence[tuple[Mapping[str, Any], Source]],
     remaining: Sequence[str],
+    merged: Mapping[str, Any],
 ) -> ParseResult[T]:
-    """Record effective sources using the same recursive overwrite semantics."""
-    merged: dict[str, Any] = {}
-    origins: dict[str, Source] = {}
-
-    def record(
-        data: Mapping[str, Any],
-        old: Mapping[str, Any],
-        source: Source,
-        prefix: str = "",
-    ) -> None:
-        for key, value in data.items():
-            path = f"{prefix}.{key}" if prefix else key
-            previous = old.get(key)
-            if not (isinstance(value, dict) and isinstance(previous, dict)):
-                for existing in list(origins):
-                    if existing == path or existing.startswith(path + "."):
-                        del origins[existing]
-            if isinstance(value, dict) and value:
-                record(
-                    value, previous if isinstance(previous, dict) else {}, source, path
-                )
-            else:
-                origins[path] = source
-
-    for data, source in layers:
-        record(data, merged, source)
-        merged = merge_nested_dicts(merged, dict(data))
-
+    """Inspect already-composed input paths without merging the inputs again."""
     sources: dict[str, Source] = {}
 
     def leaves(value: Any, prefix: str = "") -> None:
@@ -201,7 +179,7 @@ def resolution_result[T](
             for key, item in value.items():
                 leaves(item, f"{prefix}.{key}")
         else:
-            sources[prefix] = origins.get(prefix, Source("default"))
+            sources[prefix] = input_source(layers, prefix)
 
     leaves(configuration)
     return ParseResult(

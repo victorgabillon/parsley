@@ -12,7 +12,7 @@ from dataclasses import (
     make_dataclass,
 )
 from enum import Enum
-from functools import partial
+from functools import cache, partial
 from types import UnionType
 from typing import (
     Any,
@@ -505,46 +505,24 @@ def add_arguments_from_dataclass(
         )
 
 
-type FieldTuple = (
-    tuple[str, Any] | tuple[str, Any, Any]  # (name, type)  # (name, type, field spec)
-)
-
-
+@cache
 def extend_with_config(cls: type[Any]) -> type[Any]:
-    """Return a dataclass that adds a config_file_name field to the original."""
-    # Extract existing fields
-    original_fields: list[FieldTuple] = []
+    """Reuse a method-free input schema without invoking user hooks or factories."""
     hints = get_type_hints(cls)
-
-    for f in fields(cls):
-        if f.default is not MISSING or f.default_factory is not MISSING:
-            original_fields.append(
-                (
-                    f.name,
-                    hints[f.name],
-                    (
-                        field(default=f.default)  # pylint: disable=invalid-field-call
-                        if f.default is not MISSING
-                        else field(default_factory=f.default_factory)  # pylint: disable=invalid-field-call
-                    ),
-                )
-            )
-        else:
-            original_fields.append((f.name, hints[f.name]))  # non-default
-
-    # Add the new one
-    non_default_fields = [f for f in original_fields if len(f) == 2]
-    default_fields = [f for f in original_fields if len(f) == 3]
-    extended_fields = (
-        non_default_fields
-        + default_fields
-        + [("config_file_name", str | None, field(default=None))]  # pylint: disable=invalid-field-call
-    )
-
-    # Create a new dataclass dynamically
-
+    specifications = [
+        (
+            f.name,
+            hints[f.name],
+            field(  # pylint: disable=invalid-field-call
+                default=f.default,
+                default_factory=f.default_factory,
+                metadata=f.metadata,
+                kw_only=f.kw_only,
+            ),
+        )
+        for f in fields(cls)
+    ]
+    specifications.append(("config_file_name", str | None, field(default=None)))  # pylint: disable=invalid-field-call
     return make_dataclass(
-        cls.__name__ + "WithConfig",
-        extended_fields,
-        module=cls.__module__,
+        cls.__name__ + "WithConfig", specifications, module=cls.__module__
     )

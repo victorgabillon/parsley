@@ -300,7 +300,7 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
         #  that overwrite the config file arguments that overwrite the default arguments
 
         self.merged_args = merge_nested_dicts(self.args_config_file, first_merged_args)
-        layers = [
+        layers: list[tuple[Mapping[str, Any], Source]] = [
             (self.args_config_file, Source("yaml", config_file_path)),
             (args_command_line, Source("cli")),
             (extra_args_dict, Source("extra")),
@@ -312,10 +312,7 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
             if "config_file_name" in self.args_dataclass_name.__dataclass_fields__
             else {"config_file_name"}
         )
-        self._layers = [
-            ({key: value for key, value in data.items() if key not in controls}, source)
-            for data, source in layers
-        ]
+        self._layers = layers
 
         assert self.merged_args is not None
 
@@ -451,7 +448,13 @@ class Parsley[T: IsDataclass]:  # pylint: disable=too-many-instance-attributes
             config_file_path=config_file_path,
             args_command_line=cli,
         )
-        return resolution_result(configuration, self._layers, remaining)
+        assert self.merged_args is not None
+        inputs = self.merged_args
+        if "config_file_name" not in self.args_dataclass_name.__dataclass_fields__:
+            inputs = {
+                key: value for key, value in inputs.items() if key != "config_file_name"
+            }
+        return resolution_result(configuration, self._layers, remaining, inputs)
 
     def log_parser_info(self, output_folder: str) -> None:
         """Log the parser information to a file.
