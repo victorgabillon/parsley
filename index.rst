@@ -22,5 +22,6 @@ A documentation build is not scientific runtime qualification.
    docs/ecosystem
    docs/parsley_direction
    docs/release_040
+   docs/mapping_resolution_p3
    docs/README
    docs/history

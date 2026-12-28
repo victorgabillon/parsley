@@ -1,9 +1,11 @@
 # Parsley direction and consumer review
 
 Review baseline: Parsley `b3bbc838` and Chipiron `38428d7e`, 28 December 2026.
-The changes described here are local development, not a new package release.
+The P0/P1 assessment below is retained as its original review. P1/P2 shipped in
+0.4.0; the [P3 review](mapping_resolution_p3.md) describes the subsequent local,
+unpublished mapping implementation, measured results and updated P4 recommendation.
 
-The [P2 release proposal](release_040.md) adds real consumer findings and the
+The [P2 release record](release_040.md) adds real consumer findings and the
 publication/adoption sequence.
 
 ## Recommendation

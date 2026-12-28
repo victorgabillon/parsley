@@ -1,8 +1,23 @@
 # Parsley 0.4.0 release
 
-Release candidate, 28 December 2026. Publication follows the existing trusted
-release workflow after required checks. Artifact verification and consumer
-adoption use the actual published bytes; no scientific runtime is migrated.
+Published 28 December 2026 through the existing trusted release workflow.
+[PR 19](https://github.com/victorgabillon/parsley/pull/19) merged at
+`f714636c54f5c7a1b45cf0bce489be1b29d64369`; tag `v0.4.0` names that source.
+PR/master CI and docs passed, followed by
+[release run 52290631032](https://github.com/victorgabillon/parsley/actions/runs/52290631032).
+No scientific runtime was migrated. The subsequent
+[P3 work](mapping_resolution_p3.md) remains local and unpublished.
+
+The actual public wheel (49,774 bytes) has SHA-256
+`6e02910679391b12b6627ad34814b6108b90c6ecc362445d32ec71ed073b4c15`;
+the sdist (93,937 bytes) has SHA-256
+`244149f2d82f6220d2248684b4e6f75df2806e1e83f410821bf95643dbb863bd`.
+Sizes/hashes, package metadata and all 13 package payload members match PyPI and
+the exact tagged source. PyPI's verified provenance binds both artifacts to the
+GitHub publisher, `release.yml`, tag, source SHA and release attempt. This check
+uses PyPI's attestation verification; it is not an independent Sigstore trust-chain
+verification. Public artifact bytes, provenance and `receipt.json` are retained in
+the existing Parsley Git directory under `public-040/`.
 
 ## Recommendation and changelog
 
