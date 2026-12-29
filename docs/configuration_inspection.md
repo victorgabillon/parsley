@@ -1,6 +1,7 @@
 # Explain a configuration
 
-Available in **0.5.0**. Ordinary dataclasses still define the schema. Inspection observes the
+Use inspection to answer “why did this value win?” without changing how your
+application obtains its configuration. Available in **0.5.0**, it observes the
 same resolution and construction as ordinary parsing; it does not parse again,
 reload files, construct a second configuration or evaluate discarded factories.
 
@@ -62,15 +63,17 @@ therefore leave lower YAML descendants effective; their origins remain YAML.
 
 The application owns the inspection switch using ordinary argparse. No reserved
 Parsley option, automatic process exit or application startup is introduced.
-The runnable [example](../examples/explain_config.py) exits after explanation:
+From a source checkout with Parsley installed, the runnable
+[example](../examples/explain_config.py) exits after explanation:
 
 ```bash
 python examples/explain_config.py --explain-config --workers 0 --enabled false
-python examples/explain_config.py --explain-config --config_file_name options.yaml
 python examples/explain_config.py --explain-config --workers invalid
 ```
 
-The last command reports a value-free error and exits 2. Normal invocation uses
+To inspect a YAML file, add `--config_file_name path/to/options.yaml` using keys
+from the example's `Options` dataclass (`workers`, `enabled`, `api_key`).
+The last command above reports a value-free error and exits 2. Normal invocation uses
 `parse_arguments` and starts the application's ordinary path. Existing argparse
 aliases and converters still run once. As with `parse_result`, optional argparse
 defaults must use `argparse.SUPPRESS`; put application defaults on the dataclass.
@@ -129,41 +132,55 @@ remain responsible for their own logging and side effects.
 Applications own scientific provenance, experiment management and persistence.
 The ordinary parse does not allocate the collector or snapshot history.
 
+## Diagnose invalid input
+
+For an application-owned error boundary, catch `InspectionError` and display only
+its safe message or `path`, `reason` and `source.kind`:
+
+```python
+from dataclasses import dataclass
+from parsley import InspectionError, create_parsley
+
+
+@dataclass
+class Options:
+    workers: int = 2
+
+
+try:
+    create_parsley(Options).parse_result(
+        argv=["--workers", "invalid"], strict=True, inspect=True
+    )
+except InspectionError as error:
+    print(error)
+```
+
+This produces a value-free CLI diagnostic. The standard CLI error path is
+`<root>`; an arbitrary converter's message is not a trusted field path. Normal
+parsing retains argparse's errors and the original YAML/type/constructor exception
+behavior. Do not include an exception traceback or its raw context in a supposedly
+redacted report.
+
+| Symptom | Check |
+| --- | --- |
+| A YAML value unexpectedly loses | Check CLI inputs and `extra_args`; suppress defaults on an embedded argparse parser. |
+| A nested default changes after an override | A supplied mapping uses the nested type's defaults, not a custom parent factory. |
+| Unknown keys are silently ignored | Enable `strict_config=True`; `strict=True` only controls CLI tokens. |
+| `none` is text, or a CLI option rejects it | Use a nullable annotation and `allow_cli_none=True`, or your own argparse converter. |
+| A required nullable field is missing | `int | None` permits null; it does not supply a default. Declare `= None` if omission should be valid. |
+| An inspection error has no detailed constructor message | This is deliberate: arbitrary user messages can contain sensitive values. Reproduce in a trusted debugging environment using ordinary parsing. |
+
+## Test the information you expose
+
+Assert both the final typed value and its origin when debugging precedence. For a
+sensitive field, also assert that a representative secret is absent from
+`result.explain()`, `result.as_dict()` and collected `result.history`. The typed
+`result.configuration` is intentionally raw; it is not a safe logging view.
+
+(a-real-chipiron-configuration)=
 ## A real Chipiron configuration
 
-In an environment containing Chipiron and Parsley 0.5.0, run from the Parsley
-checkout:
-
-```bash
-python examples/explain_chipiron.py
-python examples/explain_chipiron.py --invalid
-```
-
-The example uses Chipiron's actual GUI input builder, one-match dataclass,
-root YAML, player presets and nested strength overrides. It calls only
-`parse_result`; it creates no script, manager, output folder, worker or game.
-The ordinary GUI builder may log its selected participants.
-
-The relevant explanation includes these values (installation prefixes omitted):
-
-```text
-base_script_args.seed = 0  [extra]
-  overwritten cli: 19
-  selected extra: 0
-match_args.player_one.main_move_selector.anemone_args.stopping_criterion.tree_branch_limit = 4  [extra]
-  overwritten preset (.../chess/Uniform.yaml) via extra: 100000
-  selected extra: 4
-match_args.player_two.main_move_selector.anemone_args.stopping_criterion.tree_branch_limit = 40  [extra]
-  overwritten preset (.../chess/RecurZipfBase3.yaml) via extra: 1000
-  selected extra: 40
-gui = false  [extra]
-  overwritten yaml (.../gui_launcher/exp_options.yaml): true
-  selected extra: false
-```
-
-The programmatic view contains the same final configuration plus structured
-source/history entries. It also demonstrates application-specific redaction of
-`*.model_bundle.uri`. `--invalid` supplies a negative rollout limit and reaches
-Anemone's actual constructor validation. It exits 2 with a value-free root
-constructor diagnostic, preserving the original exception behavior for ordinary
-parsing. Arbitrary constructor messages or attributes are never used as safe paths.
+A [real Chipiron case study](chipiron_case_study.md) shows named player presets,
+nested strength overrides, winning sources and a constructor validation failure.
+The [recipes](recipes.md#test-configuration-without-starting-the-application)
+provide a smaller test with no consumer dependencies.

@@ -23,8 +23,8 @@ python -m sphinx -W --keep-going -b html -c docs . docs/_build/html
 
 Dependency setup is separate from build execution. The docs install does not
 install the application, Torch, Qt, GPU runtimes or optional game backends.
-API pages link real source definitions instead of mocking import failures or
-importing the complete runtime. Runtime tests and installed-package acceptance
+API signatures are extracted from Python source by `docs/_ext/public_api.py`,
+without importing the runtime. Missing symbols fail the strict build. Runtime tests and installed-package acceptance
 remain separate and required for runtime claims.
 
 The dedicated docs workflow uses the same requirements and strict HTML command
@@ -40,6 +40,55 @@ require configured project integration. Do not repair stale stable docs by
 retagging a release. Apply configuration and trigger/review builds only with the
 owner's authorization.
 
+
+## Teaching and visual design
+
+Keep tutorials, recipes, explanations and reference separate. The report example
+in `docs/examples/` is the shared starting point; Chipiron is an advanced case
+study. Historical reports live under the history page and use `no-search` metadata.
+Keep their URLs and evidence intact. Furo supplies navigation, search and theme
+switching; `parsley.css` supplies the cream/green palette and responsive diagrams.
+No external fonts, application framework or JavaScript package build is needed.
+
+The design follows Anemone's [runnable interactive introduction](https://algorhino-anemone.readthedocs.io/en/latest/),
+[Click's example-before-reference progression](https://click.palletsprojects.com/en/stable/),
+and [OmegaConf's explicit input/output examples](https://omegaconf.readthedocs.io/en/latest/usage.html).
+[Pydantic Settings](https://docs.pydantic.dev/latest/concepts/pydantic_settings/)
+is a useful reference for making source priority and override behavior explicit.
+Parsley's schema and semantics remain its own.
+
+## Maintain the interactive example
+
+`docs/examples/precedence_demo.py` runs the real parser for every permitted input
+combination and writes `docs/_includes/precedence.html`. The JavaScript only picks
+one of those outcomes. Do not add a second merge implementation to the browser.
+The static table is a complete fallback when JavaScript is unavailable. Controls
+are native inputs with labels; changed results are announced by a live region.
+
+With the project already installed, regenerate and run the focused checks from
+the checkout root:
+
+```bash
+PYTHONPATH=src python docs/examples/precedence_demo.py
+python -m pytest -q -x --no-cov tests/test_documentation_examples.py tests/test_documentation_recipes.py tests/test_documentation_api.py tests/test_readme.py
+python -m sphinx -W --keep-going -b html -c docs . docs/_build/html
+python -m http.server 8792 --bind 127.0.0.1 --directory docs/_build/html
+```
+
+Open `http://127.0.0.1:8792/`. Check 320, 390, 768 and 1360 pixel widths in both
+themes. Exercise all controls, keyboard focus, mobile navigation, search and code
+copying. Disable JavaScript and read the fallback. Inspect the API page: Furo
+already provides a page contents panel, so do not insert a duplicate `contents`
+directive. Check actual rendered pages as well as overflow measurements.
+
+README Python/YAML snippets are executed directly by regression tests. Recipe
+blocks are tested with their stated fixtures. Documentation files and fixtures
+are included in the source archive so these tests work after extraction. Keep the
+README compatible with ordinary CommonMark/GFM: absolute asset/documentation
+URLs, fenced code and simple image markup; no scripts, embedded widgets or custom
+CSS. The PyPI description changes only with a future package release. A docs-only
+merge updates GitHub and Read the Docs `latest`, not an existing PyPI artifact or
+released tag.
 
 ## Release publication and recovery
 

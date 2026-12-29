@@ -1,3 +1,7 @@
+---
+no-search: true
+---
+
 # Parsley direction and consumer review
 
 Review baseline: Parsley `b3bbc838` and Chipiron `38428d7e`, 28 December 2026.

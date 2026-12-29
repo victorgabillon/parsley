@@ -1,3 +1,7 @@
+---
+no-search: true
+---
+
 # P3: resolve mappings against the original schema
 
 **Historical development review.** P3–P5 are now integrated and published in
