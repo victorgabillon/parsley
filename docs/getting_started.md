@@ -1,34 +1,80 @@
-# Installation and quickstart
+# Your first configuration
 
-The Python requirement and runtime dependencies are declared in
-[project metadata](../pyproject.toml). Examples target Python 3.14; a higher version is not automatically qualified.
-Select a released version deliberately; a development checkout can differ from PyPI.
+In about two minutes, you will turn a command-line value into a typed Python
+configuration. You need **Python 3.14 or newer**. These examples target Parsley 0.5.0.
+
+## Install
 
 ```bash
 python -m pip install "parsley-coco==0.5.0"
 ```
 
-This command is installation guidance, not part of building these docs.
-Inspect resolved dependencies and reuse an existing compatible environment where
-possible. Preserve frozen scientific environments and record actual package origins.
+The package name is `parsley-coco`; the Python import is `parsley`. To check your
+installation:
 
-A small public-API example:
-
-```python
-from dataclasses import dataclass
-from parsley import create_parsley
-
-
-@dataclass
-class Options:
-    count: int = 2
-
-
-parser = create_parsley(Options)
-options = parser.parse_arguments(argv=["--count", "3"], strict=True)
-assert options.count == 3
+```bash
+python -c "from importlib.metadata import version; print(version('parsley-coco'))"
 ```
 
-The distribution is `parsley-coco`; the import is `parsley`. Precedence is
-`extra_args > CLI > YAML > dataclass defaults`. Omission differs from explicit
-false, zero or null. `package_name` belongs to the factory, not `parse_arguments`.
+Expected output: `0.5.0`. If `python` is older than 3.14, select a compatible Python
+interpreter before installing. An `ImportError` often means the script is running
+with a different interpreter from the one used for installation.
+
+## Define, parse, use
+
+Save this complete file as `hello_report.py`, or
+{download}`download it <examples/hello_report.py>`:
+
+```{literalinclude} examples/hello_report.py
+:language: python
+:lines: 3-
+```
+
+Run it:
+
+```bash
+python hello_report.py
+```
+
+```text
+Report(title='Weekly report', limit=3)
+```
+
+You defined the field names, types and defaults **once**. Parsley converted the CLI
+text `"3"` to an integer, kept the title's default and constructed your `Report`.
+There is no new configuration class to learn: `report.limit` is an `int` on an
+ordinary dataclass.
+
+## Read your actual command line
+
+The example passes `argv` explicitly so it runs identically anywhere. Change the
+parsing line to:
+
+```python
+report = parser.parse_arguments(strict=True)
+```
+
+Now your terminal supplies the arguments:
+
+```bash
+python hello_report.py --title "Friday report" --limit 5
+```
+
+```text
+Report(title='Friday report', limit=5)
+```
+
+Use `python hello_report.py --help` to see the generated options. `strict=True`
+rejects unknown options such as `--limti`; without it, the compatibility default
+ignores unknown CLI arguments. Use `argv=[]` when you deliberately want no CLI
+input, especially in tests and notebooks.
+
+## Next: one app, several sources
+
+[Build the report CLI](tutorial.md) adds a YAML file, nested output settings and a
+Python override to this same application. Or [try the precedence demo](../index.rst#which-value-wins)
+to see which source wins before writing more code.
+
+For exact released documentation, choose [stable](https://parsley-coco.readthedocs.io/en/stable/).
+The **latest** site follows the development branch; improvements to these guides
+can appear before the next package release.

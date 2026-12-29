@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -20,12 +21,17 @@ with (repository_root / "pyproject.toml").open("rb") as metadata_file:
 project = "Parsley"
 author = "Victor Gabillon"
 release = metadata["version"]
-extensions = ["myst_parser", "sphinx.ext.extlinks"]
+sys.path.insert(0, str(repository_root / "docs" / "_ext"))
+extensions = ["myst_parser", "sphinx.ext.extlinks", "public_api"]
 root_doc = "index"
 source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
 include_patterns = [
     "index.rst",
     "docs/getting_started.md",
+    "docs/tutorial.md",
+    "docs/recipes.md",
+    "docs/chipiron_case_study.md",
+    "docs/legacy_examples.md",
     "docs/concepts.md",
     "docs/input_resolution.md",
     "docs/configuration_inspection.md",
@@ -40,22 +46,42 @@ include_patterns = [
 ]
 exclude_patterns = ["**/_build/**", "**/.tox/**", "**/.venv/**"]
 myst_heading_anchors = 4
-html_theme = "sphinx_rtd_theme"
+html_theme = "furo"
 html_title = f"{project} {release}"
 html_show_copyright = False
 html_static_path = ["_static"]
 html_logo = "_static/brand/parsley-horizontal.png"
 html_favicon = "_static/brand/parsley.svg"
+html_css_files = ["parsley.css"]
+html_js_files = ["parsley.js"]
+pygments_style = "friendly"
+pygments_dark_style = "monokai"
 html_theme_options = {
-    "navigation_depth": 3,
-    "logo_only": True,
-    "style_nav_header_background": "#005D49",
+    "sidebar_hide_name": True,
+    "light_css_variables": {
+        "color-brand-primary": "#005D49",
+        "color-brand-content": "#005D49",
+        "color-background-primary": "#FFFDFA",
+        "color-background-secondary": "#F8F6EF",
+        "color-foreground-primary": "#183D33",
+        "color-foreground-secondary": "#52655D",
+        "color-background-border": "#D8E0D7",
+    },
+    "dark_css_variables": {
+        "color-brand-primary": "#95DBAC",
+        "color-brand-content": "#95DBAC",
+        "color-background-primary": "#14231F",
+        "color-background-secondary": "#1C3029",
+        "color-foreground-primary": "#F0F5EE",
+        "color-foreground-secondary": "#C2D3C8",
+        "color-background-border": "#466053",
+    },
 }
 
 source_revision = (
     os.environ.get("READTHEDOCS_GIT_COMMIT_HASH")
     or os.environ.get("GITHUB_SHA")
-    or "f8d0ca259cec0e69dc1fe17db795281d9edb19a6"
+    or "master"
 )
 extlinks = {
     "source": (

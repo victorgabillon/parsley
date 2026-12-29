@@ -1,12 +1,13 @@
 # Input presence and resolution
 
-Introduced in Parsley 0.4.0. Upgrading a development dependency does not migrate
-installed scientific consumers or their configurations. Ordinary Python dataclasses remain the schema.
+Use `parse_result` when you need to distinguish a supplied value from an omitted
+field, retain unconsumed CLI tokens or identify the winning input source. Use
+`parse_arguments` when you only need the typed configuration. Both compose the
+same inputs and construct the same ordinary dataclasses.
 
 Parsley 0.5.0 resolves ordinary mapping inputs against the original schema without
-generating partial dataclasses. See the [P3/P4/P5 review](mapping_resolution_p3.md)
-for measurements and [0.5.0 compatibility notes](release_050.md) for intentional
-low-level representation changes. Public partial helpers remain supported.
+generating partial dataclasses. See the [0.5.0 compatibility notes](release_050.md)
+for intentional low-level representation changes. Public partial helpers remain supported.
 
 The [inspection guide](configuration_inspection.md) describes optional
 `parse_result(inspect=True)`, redacted `explain()` / `as_dict()` views and nested
@@ -54,16 +55,17 @@ for derived values. `init=False` fields are excluded. Results survive later pars
 unchanged; the configuration itself is mutable if its dataclass is mutable.
 Parser instances retain diagnostic state and are not intended for concurrent use.
 
-Preset-expanded fields belong to the layer selecting the preset. The result does
-not record nested YAML filenames/line numbers, environment origins, shadowed
-history, or the identity of an `@argument-file`. Lists/tuples/sets are atomic;
+Preset-expanded fields belong to the layer selecting the preset. The ordinary `provided` and `sources` attributes do
+not record nested YAML filenames, line numbers, environment origins, shadowed
+history or the identity of an `@argument-file`. Opt-in inspection adds observed
+nested-file and overwritten-value history, but not those other forms of provenance. Lists/tuples/sets are atomic;
 mapping keys use dotted paths and keys containing dots are not disambiguated.
 This information must not be used as a scientific replay manifest. Applications
 still own artifact hashes, resume rules, migrations and provenance persistence.
 
 ## Presence and precedence
 
-The order remains **extra arguments > CLI > YAML > dataclass defaults**. Presence
+The order is **extra arguments > CLI > YAML > dataclass defaults**. Presence
 comes from actual supplied keys, never comparing values with defaults or creating
 a speculative default object.
 
@@ -79,7 +81,7 @@ For generated options, `allow_cli_none=True` enables case-insensitive `none` and
 `null` on nullable fields. It is opt-in because `str | None` previously accepted
 these words as literal strings. Without it, existing boolean tokens and string
 interpretation remain unchanged. An existing argparse parser can keep its own
-converter, including Bootstrap's additional `unbounded` spelling.
+converter, including application-specific tokens such as `unbounded`.
 
 `extra_args` now also accepts nested mappings:
 
@@ -132,7 +134,7 @@ using `set_defaults(func=...)` should keep routing outside the configuration
 parser. Do not have a permissive parser consume another subcommand's options.
 
 `parse_arguments` retains legacy external argparse-default behavior, including
-growth recap's invocation-time environment fallback. Such defaults can override
+application defaults read from the environment at invocation time. Such defaults can override
 YAML just as before; they are not reliable supplied-field evidence. Its legacy
 `None`-default actions still cannot distinguish omission from explicit null.
 Suppressed-default or required actions preserve explicit null through either API
@@ -143,15 +145,16 @@ use the presence contract.
 For generated options, description and aliases can live on the field:
 
 ```python
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
 @dataclass(frozen=True, slots=True)
-class Recap:
+class OptionsWithAlias:
     work_dir: Path = field(
         metadata={
             "aliases": ("--work-dir", "-w"),
-            "description": "Read-only experiment directory",
+            "description": "Input directory",
         }
     )
 ```
@@ -185,5 +188,5 @@ application handlers. A `NullHandler` makes ordinary library use quiet. Supplyin
 messages without changing that logger's level. Existing explicit global logging
 helpers remain for compatibility. Applications control output destinations.
 
-See [consumer prototypes and direction](parsley_direction.md) for demonstrated
-scope, migration choices and remaining limitations.
+For runnable patterns, see the [recipes](recipes.md). For errors intended for
+end users without raw input values, use [optional inspection](configuration_inspection.md).
