@@ -43,7 +43,14 @@ myst_heading_anchors = 4
 html_theme = "sphinx_rtd_theme"
 html_title = f"{project} {release}"
 html_show_copyright = False
-html_theme_options = {"navigation_depth": 3}
+html_static_path = ["_static"]
+html_logo = "_static/brand/parsley-horizontal.png"
+html_favicon = "_static/brand/parsley.svg"
+html_theme_options = {
+    "navigation_depth": 3,
+    "logo_only": True,
+    "style_nav_header_background": "#005D49",
+}
 
 source_revision = (
     os.environ.get("READTHEDOCS_GIT_COMMIT_HASH")
