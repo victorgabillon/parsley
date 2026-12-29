@@ -65,3 +65,6 @@ pre.demo-code { padding: .7rem; background: var(--color-background-primary); bor
   .learning-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; } }
+
+/* Keep large reading surfaces neutral; brand colors remain on accents. */
+body .highlight { background: var(--color-background-secondary) !important; }

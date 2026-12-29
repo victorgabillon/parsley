@@ -47,7 +47,8 @@ Keep tutorials, recipes, explanations and reference separate. The report example
 in `docs/examples/` is the shared starting point; Chipiron is an advanced case
 study. Historical reports live under the history page and use `no-search` metadata.
 Keep their URLs and evidence intact. Furo supplies navigation, search and theme
-switching; `parsley.css` supplies the cream/green palette and responsive diagrams.
+switching; `parsley.css` supplies green accents and responsive diagrams on neutral reading
+surfaces. The supplied logo retains its original cream canvas.
 No external fonts, application framework or JavaScript package build is needed.
 
 The design follows Anemone's [runnable interactive introduction](https://algorhino-anemone.readthedocs.io/en/latest/),
