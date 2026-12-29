@@ -1,5 +1,9 @@
 # Parsley Coco
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/victorgabillon/parsley/master/docs/_static/brand/parsley-horizontal.png" alt="Parsley — a friendly kitchen knife with a sprig of parsley" width="640">
+</p>
+
 Define your configuration once as a Python dataclass, then fill it from command-line
 arguments, YAML and programmatic overrides. Parsley Coco composes those sources
 before constructing the final objects, including nested dataclasses. Use it for

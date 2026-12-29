@@ -6,6 +6,13 @@ Markdown, the scientific glossary and existing guides keep their original paths
 without copied prose. `index.rst` is the published landing page. Add a maintained
 page to both the include list and navigation; keep dated reports in history.
 
+The supplied Parsley artwork lives in `docs/_static/brand/`: the horizontal
+wordmark is shared by the GitHub README and documentation, `parsley.svg` is the
+favicon, and `parsley-avatar.png` is the square avatar. Keep these original assets
+unchanged. The README uses an absolute image URL so it also renders outside GitHub.
+Documentation branding follows the source version: `latest` receives updates on
+`master`, while `stable` retains the artwork included in its release tag.
+
 The documentation-only tool pins are in `docs/requirements.txt`. In a separately
 approved tools environment (reuse existing tools first):
 
