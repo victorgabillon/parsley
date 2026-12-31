@@ -366,7 +366,8 @@ def resolve_yaml_file_to_dict_allow_notfilled[T: IsDataclass](
     try:
         with open(yaml_path_resolved, encoding="utf-8") as f:
             yaml_data = yaml.safe_load(f)
-    except yaml.YAMLError as exc:
+    except (yaml.YAMLError, ValueError) as exc:
+        # UTF-8 decoding and PyYAML's date constructor can raise ValueError directly.
         raise ConfigFileProcessingError(yaml_path, base_cls) from exc
     except OSError as exc:
         raise YamlFileReadError(yaml_path) from exc

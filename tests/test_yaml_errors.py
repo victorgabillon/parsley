@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from parsley import create_parsley
+from parsley import InspectionError, Source, create_parsley
 from parsley.parser import ConfigFileProcessingError
 from parsley.recursive_dataclass_with_path_to_yaml import (
     resolve_yaml_file_to_base_dataclass,
@@ -89,6 +89,39 @@ def test_malformed_yaml_raises_with_path_and_cause(
             parser.parse_arguments(config_file_path=str(config_path))
     assert str(bad_path) in str(error.value)
     assert isinstance(error.value.__cause__, yaml.YAMLError)
+
+
+@pytest.mark.parametrize(
+    ("contents", "cause"),
+    [(b"label: 2026-02-29\n", ValueError), (b"label: \xff\n", UnicodeDecodeError)],
+)
+def test_yaml_load_errors_identify_the_nested_file(
+    tmp_path: Path, contents: bytes, cause: type[ValueError]
+) -> None:
+    """Keep the failing file and cause when decoding or constructing a scalar."""
+    leaf = tmp_path / "leaf.yaml"
+    leaf.write_bytes(contents)
+    config = tmp_path / "config.yaml"
+    config.write_text(f"leaf_path_to_yaml_file: {leaf}\n", encoding="utf-8")
+    parser = create_parsley(Branch, should_parse_command_line_arguments=False)
+
+    with pytest.raises(ConfigFileProcessingError) as error:
+        parser.parse_arguments(config_file_path=str(config))
+    assert str(leaf) in str(error.value)
+    assert isinstance(error.value.__cause__, cause)
+
+
+def test_inspection_attributes_invalid_dates_to_yaml(tmp_path: Path) -> None:
+    """Inspection should identify the input layer without exposing the date."""
+    config = tmp_path / "config.yaml"
+    config.write_text("label: 2026-02-29\n", encoding="utf-8")
+    parser = create_parsley(Leaf, should_parse_command_line_arguments=False)
+
+    with pytest.raises(InspectionError) as error:
+        parser.parse_result(config_file_path=str(config), argv=[], inspect=True)
+    assert error.value.source == Source("yaml")
+    assert error.value.reason == "YAML file cannot be parsed"
+    assert "2026" not in str(error.value)
 
 
 @pytest.mark.parametrize(

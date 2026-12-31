@@ -157,11 +157,11 @@ Always include a `discriminator` field (using `Literal[...]`) in each dataclass 
 
 ### Recursive YAML Parsing
 
-A requested YAML file with invalid syntax raises
-`parsley.parser.ConfigFileProcessingError`, including the offending file path
-and chaining the original `yaml.YAMLError` as `__cause__`. This also applies
-to nested YAML references and presets; malformed files never silently fall
-back to dataclass defaults. Omitting a configuration file still uses defaults.
+Invalid YAML syntax, invalid UTF-8 and impossible dates such as an unquoted
+`2026-02-29` raise `parsley.parser.ConfigFileProcessingError`. The error names
+the offending file, even for nested references and presets, and preserves the
+original exception as `__cause__`. Quote date-like text to keep it as a string.
+Omitting a configuration file still uses defaults.
 
 Parsley Coco supports recursive YAML parsing. For example:
 
