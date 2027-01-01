@@ -27,8 +27,8 @@ dependencies = [
 test = [
   "pytest==9.2.0",
   "pytest-cov==7.1.0",
-  "coverage==7.18.0",
-  "types-PyYAML==6.0.12.20261220",
+  "coverage==7.18.1",
+  "types-PyYAML==6.0.12.20261229",
 ]
 
 lint = [
@@ -37,7 +37,7 @@ lint = [
 ]
 
 typecheck = [
-  "types-PyYAML==6.0.12.20261220",
+  "types-PyYAML==6.0.12.20261229",
   "mypy==2.5.0",
   "pyright[nodejs]==1.1.414",
 ]
